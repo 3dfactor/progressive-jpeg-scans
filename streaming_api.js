@@ -3,6 +3,21 @@
  * 
  * This module provides a high-level JavaScript interface for streaming JPEG processing
  * using the WebAssembly module.
+ * 
+ * Error Codes:
+ * -1: Invalid JPEG data
+ * -2: Premature end of file
+ * -3: Invalid JPEG marker
+ * -4: Memory allocation failed
+ * -5: Stream not initialized
+ * -6: Buffer too small
+ */
+
+/**
+ * @typedef {Object} ProcessChunkResult
+ * @property {number} scanLevel - The detected scan level
+ * @property {Uint8Array} jpegData - The JPEG data for this scan
+ * @property {string} dataURL - Base64 data URL for display
  */
 
 class JPEGStreamProcessor {
@@ -27,30 +42,32 @@ class JPEGStreamProcessor {
     }
   }
 
-  /**
-   * Process a chunk of JPEG data
-   * @param {Uint8Array|ArrayBuffer} data - The data chunk to process
-   * @returns {Object|null} Object with {scanLevel, jpegData} if a new scan is available, null otherwise
-   */
+/**
+ * Process a chunk of JPEG data
+ * @param {Uint8Array|ArrayBuffer} data - The data chunk to process
+ * @returns {ProcessChunkResult|null} Object with scan information if a new scan is available, null otherwise
+ */
   processChunk(data) {
     if (!this.isInitialized) {
       console.error('Stream not initialized. Call init() first.');
       return null;
     }
 
+    // Convert to Uint8Array if needed
+    const dataArray = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+    
+    // Allocate memory in WASM heap
+    const dataPtr = Module._malloc(dataArray.length);
+    if (dataPtr === 0) {
+      console.error('Failed to allocate memory for data chunk');
+      return null;
+    }
+
     try {
-      // Convert to Uint8Array if needed
-      const dataArray = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-      
-      // Allocate memory in WASM heap
-      const dataPtr = Module._malloc(dataArray.length);
       Module.HEAPU8.set(dataArray, dataPtr);
 
       // Process the chunk
       const scanLevel = Module._process_jpeg_stream(dataPtr, dataArray.length);
-
-      // Free the input data
-      Module._free(dataPtr);
 
       // Handle error codes (negative values)
       if (scanLevel < 0) {
@@ -82,6 +99,9 @@ class JPEGStreamProcessor {
     } catch (error) {
       console.error('Error in processChunk:', error);
       return null;
+    } finally {
+      // Always free the input data, even if an error occurred
+      Module._free(dataPtr);
     }
   }
 
