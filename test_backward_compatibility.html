@@ -1,241 +1,262 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Backward Compatibility Test</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 20px;
-    }
-    .test-section {
-      border: 1px solid #ddd;
-      padding: 20px;
-      margin: 20px 0;
-      background: #f9f9f9;
-    }
-    .test-result {
-      padding: 10px;
-      margin: 10px 0;
-      border-radius: 4px;
-    }
-    .pass {
-      background: #d4edda;
-      color: #155724;
-      border: 1px solid #c3e6cb;
-    }
-    .fail {
-      background: #f8d7da;
-      color: #721c24;
-      border: 1px solid #f5c6cb;
-    }
-    .info {
-      background: #d1ecf1;
-      color: #0c5460;
-      border: 1px solid #bee5eb;
-    }
-    .image-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-      gap: 10px;
-      margin: 20px 0;
-    }
-    .image-grid img {
-      width: 100%;
-      border: 1px solid #ddd;
-    }
-  </style>
-</head>
-<body>
-  <h1>Backward Compatibility Test</h1>
-  
-  <div class="test-section">
-    <h2>Test: Original process_jpg() API</h2>
-    <p>This test verifies that the original file-based API still works correctly after adding the streaming API.</p>
-    <input type="file" accept="image/jpeg" id="file-input" />
-    <button id="test-button" onclick="testOriginalAPI()">Test Original API</button>
-  </div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Backward Compatibility Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .test-section {
+        border: 1px solid #ddd;
+        padding: 20px;
+        margin: 20px 0;
+        background: #f9f9f9;
+      }
+      .test-result {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .pass {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      .fail {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      .info {
+        background: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+      }
+      .image-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+        gap: 10px;
+        margin: 20px 0;
+      }
+      .image-grid img {
+        width: 100%;
+        border: 1px solid #ddd;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="index.html" class="btn btn-default" role="button">« Back</a>
+    <h1>Backward Compatibility Test</h1>
 
-  <div class="test-section">
-    <h2>Test Results</h2>
-    <div id="test-output"></div>
-  </div>
+    <div class="test-section">
+      <h2>Test: Original process_jpg() API</h2>
+      <p>
+        This test verifies that the original file-based API still works
+        correctly after adding the streaming API.
+      </p>
+      <input type="file" accept="image/jpeg" id="file-input" />
+      <button id="test-button" onclick="testOriginalAPI()">
+        Test Original API
+      </button>
+    </div>
 
-  <div class="test-section" id="scan-output-section" style="display: none;">
-    <h2>Generated Scans</h2>
-    <div id="scan-output" class="image-grid"></div>
-  </div>
+    <div class="test-section">
+      <h2>Test Results</h2>
+      <div id="test-output"></div>
+    </div>
 
-  <script src="image_web.js"></script>
-  <script>
-    let testOutput = [];
+    <div class="test-section" id="scan-output-section" style="display: none">
+      <h2>Generated Scans</h2>
+      <div id="scan-output" class="image-grid"></div>
+    </div>
 
-    function log(message, type = 'info') {
-      const className = type === 'pass' ? 'pass' : type === 'fail' ? 'fail' : 'info';
-      testOutput.push({ message, className });
-      updateOutput();
-    }
+    <script src="image_web.js"></script>
+    <script>
+      let testOutput = [];
 
-    function updateOutput() {
-      const outputDiv = document.getElementById('test-output');
-      outputDiv.innerHTML = testOutput.map(item => 
-        `<div class="test-result ${item.className}">${item.message}</div>`
-      ).join('');
-    }
-
-    function clearOutput() {
-      testOutput = [];
-      updateOutput();
-      document.getElementById('scan-output').innerHTML = '';
-      document.getElementById('scan-output-section').style.display = 'none';
-    }
-
-    async function testOriginalAPI() {
-      clearOutput();
-      log('Testing original process_jpg() API...', 'info');
-
-      const fileInput = document.getElementById('file-input');
-      const file = fileInput.files[0];
-
-      if (!file) {
-        log('Please select a JPEG file first', 'fail');
-        return;
+      function log(message, type = "info") {
+        const className =
+          type === "pass" ? "pass" : type === "fail" ? "fail" : "info";
+        testOutput.push({ message, className });
+        updateOutput();
       }
 
-      try {
-        log(`Loading file: ${file.name} (${file.size} bytes)`, 'info');
+      function updateOutput() {
+        const outputDiv = document.getElementById("test-output");
+        outputDiv.innerHTML = testOutput
+          .map(
+            (item) =>
+              `<div class="test-result ${item.className}">${item.message}</div>`,
+          )
+          .join("");
+      }
 
-        // Read file as array buffer
-        const buffer = await file.arrayBuffer();
-        const view = new Int8Array(buffer);
+      function clearOutput() {
+        testOutput = [];
+        updateOutput();
+        document.getElementById("scan-output").innerHTML = "";
+        document.getElementById("scan-output-section").style.display = "none";
+      }
 
-        log('Writing file to virtual filesystem...', 'info');
-        FS.writeFile('image.jpg', view);
+      async function testOriginalAPI() {
+        clearOutput();
+        log("Testing original process_jpg() API...", "info");
 
-        log('Calling process_jpg()...', 'info');
-        const result = ccall('process_jpg', 'number');
+        const fileInput = document.getElementById("file-input");
+        const file = fileInput.files[0];
 
-        log(`process_jpg() returned: ${result}`, result === 0 ? 'pass' : 'fail');
+        if (!file) {
+          log("Please select a JPEG file first", "fail");
+          return;
+        }
 
-        if (result === 0) {
-          log('✓ Function executed successfully', 'pass');
+        try {
+          log(`Loading file: ${file.name} (${file.size} bytes)`, "info");
 
-          // Read scan files
-          const files = FS.readdir('.').filter(filename => filename.startsWith('scan_'));
-          log(`Found ${files.length} scan files`, files.length > 0 ? 'pass' : 'info');
+          // Read file as array buffer
+          const buffer = await file.arrayBuffer();
+          const view = new Int8Array(buffer);
 
-          if (files.length > 0) {
-            log('✓ Scan files generated successfully', 'pass');
-            displayScans(files);
-          } else {
-            log('ℹ No scan files generated (may be baseline JPEG)', 'info');
-          }
+          log("Writing file to virtual filesystem...", "info");
+          FS.writeFile("image.jpg", view);
 
-          // Cleanup
-          files.forEach(f => {
+          log("Calling process_jpg()...", "info");
+          const result = ccall("process_jpg", "number");
+
+          log(
+            `process_jpg() returned: ${result}`,
+            result === 0 ? "pass" : "fail",
+          );
+
+          if (result === 0) {
+            log("✓ Function executed successfully", "pass");
+
+            // Read scan files
+            const files = FS.readdir(".").filter((filename) =>
+              filename.startsWith("scan_"),
+            );
+            log(
+              `Found ${files.length} scan files`,
+              files.length > 0 ? "pass" : "info",
+            );
+
+            if (files.length > 0) {
+              log("✓ Scan files generated successfully", "pass");
+              displayScans(files);
+            } else {
+              log("ℹ No scan files generated (may be baseline JPEG)", "info");
+            }
+
+            // Cleanup
+            files.forEach((f) => {
+              try {
+                FS.unlink(f);
+              } catch (e) {
+                // Ignore cleanup errors
+              }
+            });
+
             try {
-              FS.unlink(f);
+              FS.unlink("image.jpg");
             } catch (e) {
               // Ignore cleanup errors
             }
-          });
 
-          try {
-            FS.unlink('image.jpg');
-          } catch (e) {
-            // Ignore cleanup errors
+            log("=".repeat(50), "info");
+            log("✓ BACKWARD COMPATIBILITY VERIFIED", "pass");
+            log("The original process_jpg() API works correctly!", "pass");
+          } else {
+            log("✗ Function returned non-zero error code", "fail");
           }
-
-          log('='.repeat(50), 'info');
-          log('✓ BACKWARD COMPATIBILITY VERIFIED', 'pass');
-          log('The original process_jpg() API works correctly!', 'pass');
-        } else {
-          log('✗ Function returned non-zero error code', 'fail');
+        } catch (error) {
+          log(`✗ Test failed with error: ${error.message}`, "fail");
+          console.error(error);
         }
-      } catch (error) {
-        log(`✗ Test failed with error: ${error.message}`, 'fail');
-        console.error(error);
       }
-    }
 
-    function displayScans(files) {
-      const scanOutput = document.getElementById('scan-output');
-      const section = document.getElementById('scan-output-section');
-      
-      scanOutput.innerHTML = '';
-      section.style.display = 'block';
+      function displayScans(files) {
+        const scanOutput = document.getElementById("scan-output");
+        const section = document.getElementById("scan-output-section");
 
-      files.forEach((file, index) => {
-        try {
-          const imageData = FS.readFile(file);
-          const imageString = imageData.reduce((data, byte) => {
-            return data + String.fromCharCode(byte);
-          }, '');
-          const base64 = btoa(imageString);
-          const dataURL = `data:image/jpeg;base64,${base64}`;
+        scanOutput.innerHTML = "";
+        section.style.display = "block";
 
-          const container = document.createElement('div');
-          container.innerHTML = `
+        files.forEach((file, index) => {
+          try {
+            const imageData = FS.readFile(file);
+            const imageString = imageData.reduce((data, byte) => {
+              return data + String.fromCharCode(byte);
+            }, "");
+            const base64 = btoa(imageString);
+            const dataURL = `data:image/jpeg;base64,${base64}`;
+
+            const container = document.createElement("div");
+            container.innerHTML = `
             <div>
               <img src="${dataURL}" alt="${file}" />
               <p style="text-align: center; margin: 5px 0;">${file}</p>
             </div>
           `;
-          scanOutput.appendChild(container);
+            scanOutput.appendChild(container);
 
-          log(`  - ${file}: ${imageData.length} bytes`, 'info');
-        } catch (error) {
-          log(`  - Error reading ${file}: ${error.message}`, 'fail');
-        }
-      });
-    }
-
-    // Test both APIs are exported
-    Module.onRuntimeInitialized = function() {
-      log('WASM module loaded', 'pass');
-      
-      // Check original API
-      if (typeof Module._process_jpg === 'function') {
-        log('✓ Original API (_process_jpg) is available', 'pass');
-      } else {
-        log('✗ Original API (_process_jpg) is NOT available', 'fail');
+            log(`  - ${file}: ${imageData.length} bytes`, "info");
+          } catch (error) {
+            log(`  - Error reading ${file}: ${error.message}`, "fail");
+          }
+        });
       }
 
-      // Check streaming API
-      const streamingFunctions = [
-        '_init_jpeg_stream',
-        '_process_jpeg_stream',
-        '_get_jpeg_data',
-        '_get_jpeg_data_size',
-        '_cleanup_jpeg_stream'
-      ];
+      // Test both APIs are exported
+      Module.onRuntimeInitialized = function () {
+        log("WASM module loaded", "pass");
 
-      let allPresent = true;
-      streamingFunctions.forEach(funcName => {
-        if (typeof Module[funcName] === 'function') {
-          log(`✓ Streaming API (${funcName}) is available`, 'pass');
+        // Check original API
+        if (typeof Module._process_jpg === "function") {
+          log("✓ Original API (_process_jpg) is available", "pass");
         } else {
-          log(`✗ Streaming API (${funcName}) is NOT available`, 'fail');
-          allPresent = false;
+          log("✗ Original API (_process_jpg) is NOT available", "fail");
         }
-      });
 
-      if (allPresent) {
-        log('='.repeat(50), 'info');
-        log('✓ ALL APIS AVAILABLE', 'pass');
-        log('Both original and streaming APIs are properly exported!', 'pass');
-        log('='.repeat(50), 'info');
-      }
+        // Check streaming API
+        const streamingFunctions = [
+          "_init_jpeg_stream",
+          "_process_jpeg_stream",
+          "_get_jpeg_data",
+          "_get_jpeg_data_size",
+          "_cleanup_jpeg_stream",
+        ];
 
-      document.getElementById('test-button').disabled = false;
-    };
+        let allPresent = true;
+        streamingFunctions.forEach((funcName) => {
+          if (typeof Module[funcName] === "function") {
+            log(`✓ Streaming API (${funcName}) is available`, "pass");
+          } else {
+            log(`✗ Streaming API (${funcName}) is NOT available`, "fail");
+            allPresent = false;
+          }
+        });
 
-    // Initial state
-    document.getElementById('test-button').disabled = true;
-    log('Waiting for WASM module to load...', 'info');
-  </script>
-</body>
+        if (allPresent) {
+          log("=".repeat(50), "info");
+          log("✓ ALL APIS AVAILABLE", "pass");
+          log(
+            "Both original and streaming APIs are properly exported!",
+            "pass",
+          );
+          log("=".repeat(50), "info");
+        }
+
+        document.getElementById("test-button").disabled = false;
+      };
+
+      // Initial state
+      document.getElementById("test-button").disabled = true;
+      log("Waiting for WASM module to load...", "info");
+    </script>
+  </body>
 </html>
