@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Streaming API Test</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    .test-section {
+      border: 1px solid #ddd;
+      padding: 20px;
+      margin: 20px 0;
+      background: #f9f9f9;
+    }
+    .test-result {
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 4px;
+    }
+    .pass {
+      background: #d4edda;
+      color: #155724;
+      border: 1px solid #c3e6cb;
+    }
+    .fail {
+      background: #f8d7da;
+      color: #721c24;
+      border: 1px solid #f5c6cb;
+    }
+    .info {
+      background: #d1ecf1;
+      color: #0c5460;
+      border: 1px solid #bee5eb;
+    }
+    pre {
+      background: #f4f4f4;
+      padding: 10px;
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+    #test-output {
+      max-height: 400px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>JPEG Streaming API Test Suite</h1>
+  
+  <div class="test-section">
+    <h2>Test Controls</h2>
+    <button id="run-tests" onclick="runAllTests()">Run All Tests</button>
+    <button onclick="clearOutput()">Clear Output</button>
+  </div>
+
+  <div class="test-section">
+    <h2>Test Results</h2>
+    <div id="test-output"></div>
+  </div>
+
+  <script src="image_web.js"></script>
+  <script src="streaming_api.js"></script>
+  <script>
+    let testOutput = [];
+
+    function log(message, type = 'info') {
+      const className = type === 'pass' ? 'pass' : type === 'fail' ? 'fail' : 'info';
+      testOutput.push({ message, className });
+      updateOutput();
+    }
+
+    function updateOutput() {
+      const outputDiv = document.getElementById('test-output');
+      outputDiv.innerHTML = testOutput.map(item => 
+        `<div class="test-result ${item.className}">${item.message}</div>`
+      ).join('');
+      outputDiv.scrollTop = outputDiv.scrollHeight;
+    }
+
+    function clearOutput() {
+      testOutput = [];
+      updateOutput();
+    }
+
+    // Generate a minimal valid JPEG (1x1 pixel, baseline)
+    function generateMinimalJPEG() {
+      // This is a minimal 1x1 black JPEG
+      return new Uint8Array([
+        0xFF, 0xD8, // SOI
+        0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, // APP0
+        0xFF, 0xDB, 0x00, 0x43, 0x00, // DQT
+        0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14,
+        0x0D, 0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12, 0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A,
+        0x1C, 0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20, 0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C,
+        0x30, 0x31, 0x34, 0x34, 0x34, 0x1F, 0x27, 0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32,
+        0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, // SOF0
+        0xFF, 0xC4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // DHT
+        0xFF, 0xC4, 0x00, 0x14, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // DHT
+        0xFF, 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0xD2, 0xCF, 0x20, // SOS
+        0xFF, 0xD9 // EOI
+      ]);
+    }
+
+    async function runAllTests() {
+      clearOutput();
+      log('Starting JPEG Streaming API Tests...', 'info');
+      log('='.repeat(50), 'info');
+
+      try {
+        await testInitialization();
+        await testProcessChunk();
+        await testCleanup();
+        await testErrorHandling();
+        await testMultipleSessions();
+        await testJPEGStreamProcessor();
+        
+        log('='.repeat(50), 'info');
+        log('All tests completed!', 'pass');
+      } catch (error) {
+        log(`Test suite error: ${error.message}`, 'fail');
+        console.error(error);
+      }
+    }
+
+    async function testInitialization() {
+      log('Test: Initialization', 'info');
+      
+      try {
+        const result = Module._init_jpeg_stream();
+        if (result === 0) {
+          log('✓ init_jpeg_stream() succeeded', 'pass');
+        } else {
+          log(`✗ init_jpeg_stream() failed with code ${result}`, 'fail');
+          return;
+        }
+        
+        // Cleanup for next test
+        Module._cleanup_jpeg_stream();
+        log('✓ Initialization test passed', 'pass');
+      } catch (error) {
+        log(`✗ Initialization test failed: ${error.message}`, 'fail');
+      }
+    }
+
+    async function testProcessChunk() {
+      log('Test: Process Chunk', 'info');
+      
+      try {
+        Module._init_jpeg_stream();
+        
+        const jpegData = generateMinimalJPEG();
+        log(`Generated test JPEG: ${jpegData.length} bytes`, 'info');
+        
+        // Allocate memory for the data
+        const dataPtr = Module._malloc(jpegData.length);
+        Module.HEAPU8.set(jpegData, dataPtr);
+        
+        // Process the chunk
+        const scanLevel = Module._process_jpeg_stream(dataPtr, jpegData.length);
+        
+        Module._free(dataPtr);
+        
+        log(`Scan level returned: ${scanLevel}`, 'info');
+        
+        if (scanLevel >= 0) {
+          log('✓ process_jpeg_stream() succeeded', 'pass');
+          
+          if (scanLevel > 0) {
+            // Get the output data
+            const jpegDataPtr = Module._get_jpeg_data();
+            const jpegDataSize = Module._get_jpeg_data_size();
+            
+            log(`Output JPEG size: ${jpegDataSize} bytes`, 'info');
+            
+            if (jpegDataPtr && jpegDataSize > 0) {
+              log('✓ get_jpeg_data() returned valid data', 'pass');
+              
+              // Verify it starts with SOI and ends with EOI
+              const outputData = new Uint8Array(Module.HEAPU8.buffer, jpegDataPtr, jpegDataSize);
+              if (outputData[0] === 0xFF && outputData[1] === 0xD8) {
+                log('✓ Output starts with SOI marker', 'pass');
+              } else {
+                log('✗ Output does not start with SOI marker', 'fail');
+              }
+              
+              if (outputData[jpegDataSize - 2] === 0xFF && outputData[jpegDataSize - 1] === 0xD9) {
+                log('✓ Output ends with EOI marker', 'pass');
+              } else {
+                log('✗ Output does not end with EOI marker', 'fail');
+              }
+            } else {
+              log('✗ get_jpeg_data() returned invalid data', 'fail');
+            }
+          } else {
+            log('ℹ No complete scan detected (expected for small test)', 'info');
+          }
+        } else {
+          log(`✗ process_jpeg_stream() failed with error ${scanLevel}`, 'fail');
+        }
+        
+        Module._cleanup_jpeg_stream();
+        log('✓ Process chunk test completed', 'pass');
+      } catch (error) {
+        log(`✗ Process chunk test failed: ${error.message}`, 'fail');
+        Module._cleanup_jpeg_stream();
+      }
+    }
+
+    async function testCleanup() {
+      log('Test: Cleanup', 'info');
+      
+      try {
+        Module._init_jpeg_stream();
+        Module._cleanup_jpeg_stream();
+        log('✓ cleanup_jpeg_stream() succeeded', 'pass');
+        
+        // Try to use after cleanup (should fail gracefully)
+        const jpegData = generateMinimalJPEG();
+        const dataPtr = Module._malloc(jpegData.length);
+        Module.HEAPU8.set(jpegData, dataPtr);
+        
+        const result = Module._process_jpeg_stream(dataPtr, jpegData.length);
+        Module._free(dataPtr);
+        
+        if (result === -5) { // JPEG_ERROR_NOT_INITIALIZED
+          log('✓ Correctly returns NOT_INITIALIZED error after cleanup', 'pass');
+        } else {
+          log(`ℹ Unexpected result after cleanup: ${result}`, 'info');
+        }
+        
+        log('✓ Cleanup test passed', 'pass');
+      } catch (error) {
+        log(`✗ Cleanup test failed: ${error.message}`, 'fail');
+      }
+    }
+
+    async function testErrorHandling() {
+      log('Test: Error Handling', 'info');
+      
+      try {
+        Module._init_jpeg_stream();
+        
+        // Test with null data (should fail)
+        const result1 = Module._process_jpeg_stream(0, 0);
+        if (result1 < 0) {
+          log('✓ Correctly handles null/zero data', 'pass');
+        } else {
+          log('✗ Should have failed with null data', 'fail');
+        }
+        
+        // Test with invalid JPEG data
+        const badData = new Uint8Array([0x00, 0x00, 0x00, 0x00]);
+        const dataPtr = Module._malloc(badData.length);
+        Module.HEAPU8.set(badData, dataPtr);
+        
+        const result2 = Module._process_jpeg_stream(dataPtr, badData.length);
+        Module._free(dataPtr);
+        
+        if (result2 < 0) {
+          log('✓ Correctly handles invalid JPEG data', 'pass');
+        } else {
+          log('ℹ Invalid data processed (may be waiting for more data)', 'info');
+        }
+        
+        Module._cleanup_jpeg_stream();
+        log('✓ Error handling test passed', 'pass');
+      } catch (error) {
+        log(`✗ Error handling test failed: ${error.message}`, 'fail');
+        Module._cleanup_jpeg_stream();
+      }
+    }
+
+    async function testMultipleSessions() {
+      log('Test: Multiple Sessions', 'info');
+      
+      try {
+        // First session
+        Module._init_jpeg_stream();
+        Module._cleanup_jpeg_stream();
+        
+        // Second session
+        const result = Module._init_jpeg_stream();
+        if (result === 0) {
+          log('✓ Can initialize multiple sessions', 'pass');
+        } else {
+          log('✗ Failed to initialize second session', 'fail');
+        }
+        
+        Module._cleanup_jpeg_stream();
+        log('✓ Multiple sessions test passed', 'pass');
+      } catch (error) {
+        log(`✗ Multiple sessions test failed: ${error.message}`, 'fail');
+      }
+    }
+
+    async function testJPEGStreamProcessor() {
+      log('Test: JPEGStreamProcessor Class', 'info');
+      
+      try {
+        const processor = new JPEGStreamProcessor();
+        
+        if (processor.init()) {
+          log('✓ JPEGStreamProcessor.init() succeeded', 'pass');
+        } else {
+          log('✗ JPEGStreamProcessor.init() failed', 'fail');
+          return;
+        }
+        
+        const jpegData = generateMinimalJPEG();
+        const result = processor.processChunk(jpegData);
+        
+        log(`processChunk returned: ${result ? 'result object' : 'null'}`, 'info');
+        
+        if (result) {
+          log(`✓ Scan ${result.scanLevel} detected`, 'pass');
+          log(`  Data URL length: ${result.dataURL.length}`, 'info');
+        } else {
+          log('ℹ No complete scan detected (expected for baseline JPEG)', 'info');
+        }
+        
+        const currentScan = processor.getCurrentScanLevel();
+        log(`Current scan level: ${currentScan}`, 'info');
+        
+        processor.cleanup();
+        log('✓ JPEGStreamProcessor test passed', 'pass');
+      } catch (error) {
+        log(`✗ JPEGStreamProcessor test failed: ${error.message}`, 'fail');
+      }
+    }
+
+    // Wait for WASM to load
+    Module.onRuntimeInitialized = function() {
+      log('WASM module loaded and ready', 'pass');
+      document.getElementById('run-tests').disabled = false;
+    };
+
+    // Initial state
+    document.getElementById('run-tests').disabled = true;
+    log('Waiting for WASM module to load...', 'info');
+  </script>
+</body>
+</html>

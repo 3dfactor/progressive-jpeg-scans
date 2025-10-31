@@ -1,0 +1,15 @@
+# Add patterns to ignore here, one per line
+# Example:
+# *.log
+# tmp/
+node_modules/
+.git/
+.opencode/
+.beads/
+.serena/
+openspec/
+plans/
+*.wasm
+*.ico
+*.md
+repomix.config.json

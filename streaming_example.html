@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JPEG Streaming API Example</title>
+  <link
+    rel="stylesheet"
+    href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css"
+    integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T"
+    crossorigin="anonymous"
+  />
+  <style>
+    .preview-container {
+      border: 2px solid #ddd;
+      padding: 20px;
+      margin: 20px 0;
+      background: #f9f9f9;
+      min-height: 400px;
+      text-align: center;
+    }
+    .preview-container img {
+      max-width: 100%;
+      height: auto;
+    }
+    .scan-info {
+      margin: 10px 0;
+      padding: 10px;
+      background: #e9ecef;
+      border-radius: 5px;
+    }
+    .progress {
+      margin: 20px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1 class="mt-4">JPEG Streaming API Example</h1>
+    
+    <div class="alert alert-info">
+      <strong>How it works:</strong> Upload a progressive JPEG to see it render incrementally 
+      as chunks are processed. Each scan level provides increasing image quality.
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h5 class="card-title">Upload Progressive JPEG</h5>
+        <input 
+          type="file" 
+          accept="image/jpeg" 
+          class="form-control" 
+          id="jpeg-file-input"
+        />
+        <div class="progress mt-3" style="display: none;" id="progress-bar-container">
+          <div 
+            class="progress-bar progress-bar-striped progress-bar-animated" 
+            role="progressbar" 
+            id="progress-bar"
+            style="width: 0%"
+          ></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scan-info" id="scan-info" style="display: none;">
+      <strong>Current Scan:</strong> <span id="current-scan">0</span> | 
+      <strong>Status:</strong> <span id="status">Ready</span>
+    </div>
+
+    <div class="preview-container" id="preview-container">
+      <p class="text-muted">No image loaded. Upload a progressive JPEG to see streaming in action.</p>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-body">
+        <h5 class="card-title">About Streaming Processing</h5>
+        <p>
+          This example demonstrates the streaming JPEG API. The processor:
+        </p>
+        <ul>
+          <li>Processes JPEG data incrementally (in 8KB chunks by default)</li>
+          <li>Detects complete scan boundaries in partial data</li>
+          <li>Generates valid JPEGs with proper EOI markers for each scan</li>
+          <li>Updates the display as soon as a new scan becomes available</li>
+        </ul>
+        <p>
+          In a real-world scenario, you would fetch the JPEG from a network source using 
+          <code>fetchAndStreamJPEG(url, callback)</code> to provide progressive loading.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="image_web.js"></script>
+  <script src="streaming_api.js"></script>
+  <script>
+    // Wait for WASM module to be ready
+    Module.onRuntimeInitialized = function() {
+      console.log('WASM module ready');
+      
+      document.getElementById('jpeg-file-input').addEventListener('change', async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        // Reset UI
+        const previewContainer = document.getElementById('preview-container');
+        previewContainer.innerHTML = '<p class="text-muted">Processing...</p>';
+        document.getElementById('scan-info').style.display = 'block';
+        document.getElementById('progress-bar-container').style.display = 'flex';
+        document.getElementById('status').textContent = 'Processing...';
+
+        let lastScan = 0;
+        const fileSize = file.size;
+        let processedBytes = 0;
+
+        try {
+          await processFileStreaming(
+            file,
+            // onScan callback
+            (scanLevel, dataURL, jpegData) => {
+              console.log(`New scan available: Level ${scanLevel}, Size: ${jpegData.length} bytes`);
+              
+              // Update preview image
+              previewContainer.innerHTML = `<img src="${dataURL}" alt="Scan ${scanLevel}" />`;
+              
+              // Update scan info
+              document.getElementById('current-scan').textContent = scanLevel;
+              lastScan = scanLevel;
+            },
+            // onComplete callback
+            (finalScanLevel) => {
+              console.log(`Processing complete. Total scans: ${finalScanLevel}`);
+              document.getElementById('status').textContent = 
+                finalScanLevel > 0 ? `Complete (${finalScanLevel} scans)` : 'Complete (baseline JPEG)';
+              document.getElementById('progress-bar').style.width = '100%';
+              
+              setTimeout(() => {
+                document.getElementById('progress-bar-container').style.display = 'none';
+              }, 1000);
+            },
+            // onError callback
+            (error) => {
+              console.error('Processing error:', error);
+              document.getElementById('status').textContent = 'Error';
+              previewContainer.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
+            },
+            // Chunk size (8KB)
+            8192
+          );
+        } catch (error) {
+          console.error('Unexpected error:', error);
+          document.getElementById('status').textContent = 'Error';
+          previewContainer.innerHTML = `<div class="alert alert-danger">Unexpected error: ${error.message}</div>`;
+        }
+      });
+    };
+  </script>
+</body>
+</html>

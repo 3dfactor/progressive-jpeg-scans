@@ -1,0 +1,17 @@
+{
+  "name": "pjpg-scans",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Progressive JPEG Visualization library",
+  "scripts": {
+    "build-wasm": "emcc jsk_web.c -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpg\"]' -s EXPORTED_RUNTIME_METHODS='ccall,cwrap'",
+    "build-wasm-debug": "emcc jsk_web.c -g -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpg\"]' -s EXPORTED_RUNTIME_METHODS='ccall,cwrap'",
+    "serve": "bun serve.js"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  }
+}
