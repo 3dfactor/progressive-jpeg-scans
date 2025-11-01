@@ -46,9 +46,16 @@ class StandaloneJPEGProcessor {
         throw new Error('WebAssembly is not supported in this environment');
       }
 
-      // Import the modularized WASM module
-      const { default: initModule } = await import(jsPath);
-      this.wasmModule = await initModule();
+      // Load the modularized WASM module differently for browser vs Node.js
+      if (typeof window !== 'undefined') {
+        // Browser: Load script tag and wait for global
+        await this._loadScript(jsPath);
+        this.wasmModule = await window.StandaloneJpegProcessor();
+      } else {
+        // Node.js: Use dynamic import
+        const { default: initModule } = await import(jsPath);
+        this.wasmModule = await initModule();
+      }
       
       // Get the C-wrapped functions
       this.exports = {
@@ -71,6 +78,21 @@ class StandaloneJPEGProcessor {
       console.error('✗ Failed to load standalone WASM module:', error);
       return false;
     }
+  }
+
+  /**
+   * Load a script dynamically and wait for it to load
+   * @param {string} src - Script source path
+   * @private
+   */
+  _loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error(`Failed to load script: ${src}`));
+      document.head.appendChild(script);
+    });
   }
 
   /**

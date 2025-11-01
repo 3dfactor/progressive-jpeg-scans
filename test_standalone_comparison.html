@@ -294,7 +294,7 @@
 
                 try {
                     const processor = new StandaloneJPEGProcessor();
-                    await processor.load('jsk_web_standalone.wasm');
+                    await processor.load('jsk_web_standalone.js');
                     const result = await this.testImplementation(processor, 'standalone');
 
                     this.updateStatus('standalone', result.success);

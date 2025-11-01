@@ -26,6 +26,7 @@ emcc jsk_web.c \
     -s WASM_ASYNC_COMPILATION=0 \
     -s MODULARIZE=1 \
     -s EXPORT_NAME="'StandaloneJpegProcessor'" \
+    -s SINGLE_FILE=1 \
     -O2
 
 echo "✓ Standalone WASM module built successfully: jsk_web_standalone.wasm"

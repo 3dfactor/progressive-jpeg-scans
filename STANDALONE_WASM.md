@@ -19,6 +19,8 @@ The standalone WebAssembly implementation has been successfully implemented and 
 ### Working Components
 - ✅ **Build System**: `build_jsk_web_standalone.sh` with modular Emscripten compilation
 - ✅ **Standalone Wrapper**: `standalone_wrapper.js` with `StandaloneJPEGProcessor` class
+- ✅ **Browser Support**: Dynamic script loading for browser environments
+- ✅ **Node.js Support**: ES6 module imports for Node.js environments
 - ✅ **Legacy Wrapper**: `legacy_wrapper.js` for backward compatibility
 - ✅ **Auto-Detection**: `streaming_api.js` automatically chooses between standalone/legacy
 - ✅ **Testing**: `test_standalone_comparison.html` for side-by-side validation
@@ -26,15 +28,18 @@ The standalone WebAssembly implementation has been successfully implemented and 
 
 ### File Sizes Comparison
 - **Legacy**: `image_web.js` (~300KB) + `image_web.wasm` (~35KB) = **~335KB**
-- **Standalone**: `jsk_web_standalone.js` (~11KB) + `jsk_web_standalone.wasm` (~11KB) = **~22KB**
-- **Savings**: **~313KB (93% reduction)**
+- **Standalone**: `jsk_web_standalone.js` (~23KB) with embedded WASM = **~23KB total**
+- **Savings**: **~312KB (93% reduction)**
+
+**Note**: Standalone build uses `SINGLE_FILE=1` to embed WASM binary directly in JavaScript, eliminating separate WASM file loading issues in browsers.
 
 ### Test Results
-- ✅ Standalone WASM loads and initializes successfully
+- ✅ Standalone WASM loads and initializes successfully (both browser and Node.js)
 - ✅ Processes progressive JPEG scans correctly
 - ✅ Memory management works properly
 - ✅ Error handling and cleanup functional
 - ✅ Compatible with existing streaming API
+- ✅ Browser dynamic script loading implemented
 
 ## Architecture
 

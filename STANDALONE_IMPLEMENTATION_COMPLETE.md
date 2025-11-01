@@ -70,9 +70,8 @@ Legacy Implementation:
 - Total: ~335KB
 
 Standalone Implementation:
-- jsk_web_standalone.js: 11,535 bytes
-- jsk_web_standalone.wasm: 11,314 bytes
-- Total: 22,849 bytes
+- jsk_web_standalone.js: 23,736 bytes (includes embedded WASM)
+- Total: 23,736 bytes (single file, no separate WASM needed)
 
 Savings: 312KB (93% reduction)
 ```

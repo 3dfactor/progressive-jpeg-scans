@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Quick Standalone Test</title>
+</head>
+<body>
+    <h1>Quick Standalone WASM Test</h1>
+    <div id="status">Loading...</div>
+    
+    <script src="standalone_wrapper.js"></script>
+    <script>
+        async function test() {
+            try {
+                const processor = new StandaloneJPEGProcessor();
+                document.getElementById('status').textContent = 'Loading WASM...';
+                
+                const loaded = await processor.load('jsk_web_standalone.js');
+                if (loaded) {
+                    document.getElementById('status').textContent = '✅ WASM loaded successfully!';
+                    
+                    const initialized = processor.init();
+                    if (initialized) {
+                        document.getElementById('status').textContent = '✅ WASM initialized and ready!';
+                        
+                        const memInfo = processor.getMemoryInfo();
+                        console.log('Memory info:', memInfo);
+                    } else {
+                        document.getElementById('status').textContent = '❌ Failed to initialize';
+                    }
+                } else {
+                    document.getElementById('status').textContent = '❌ Failed to load';
+                }
+            } catch (error) {
+                document.getElementById('status').textContent = '❌ Error: ' + error.message;
+                console.error('Error:', error);
+            }
+        }
+        
+        test();
+    </script>
+</body>
+</html>

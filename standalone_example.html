@@ -167,7 +167,7 @@
                     this.processor = new StandaloneJPEGProcessor();
                     
                     // Load the WASM module
-                    await this.processor.load('jsk_web_standalone.wasm');
+                    await this.processor.load('jsk_web_standalone.js');
                     
                     this.isLoaded = true;
                     this.updateStatus('WASM module loaded successfully!', 'success');
