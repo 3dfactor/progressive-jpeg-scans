@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Standalone vs Legacy WASM Comparison</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .test-section {
+            border: 1px solid #ddd;
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .test-section h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .status {
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+        }
+        .status.success { background-color: #d4edda; color: #155724; }
+        .status.error { background-color: #f8d7da; color: #721c24; }
+        .status.pending { background-color: #fff3cd; color: #856404; }
+        .comparison-result {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .comparison-result.match { background-color: #d4edda; }
+        .comparison-result.mismatch { background-color: #f8d7da; }
+        .image-preview {
+            max-width: 200px;
+            margin: 10px;
+            border: 1px solid #ccc;
+        }
+        .memory-info {
+            font-family: monospace;
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 3px;
+            margin: 10px 0;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .progress {
+            width: 100%;
+            height: 20px;
+            background-color: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #007bff;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <h1>Standalone vs Legacy WASM Implementation Comparison</h1>
+    
+    <div class="test-section">
+        <h3>Test Setup</h3>
+        <p>This test compares the standalone WASM implementation with the legacy Emscripten-based implementation to ensure they produce identical results.</p>
+        
+        <label for="fileInput">Select a progressive JPEG file:</label>
+        <input type="file" id="fileInput" accept=".jpg,.jpeg">
+        
+        <div>
+            <button id="testLegacy">Test Legacy Only</button>
+            <button id="testStandalone">Test Standalone Only</button>
+            <button id="testComparison">Run Comparison Test</button>
+            <button id="clearResults">Clear Results</button>
+        </div>
+        
+        <div class="progress" id="progressContainer" style="display: none;">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+    </div>
+
+    <div class="test-section">
+        <h3>Legacy Implementation Status</h3>
+        <div id="legacyStatus" class="status pending">Not tested</div>
+        <div id="legacyInfo"></div>
+        <div id="legacyMemory"></div>
+        <div id="legacyResults"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Standalone Implementation Status</h3>
+        <div id="standaloneStatus" class="status pending">Not tested</div>
+        <div id="standaloneInfo"></div>
+        <div id="standaloneMemory"></div>
+        <div id="standaloneResults"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Comparison Results</h3>
+        <div id="comparisonResults"></div>
+    </div>
+
+    <!-- Load scripts -->
+    <script src="image_web.js"></script>
+    <script src="legacy_wrapper.js"></script>
+    <script src="standalone_wrapper.js"></script>
+    <script src="streaming_api.js"></script>
+
+    <script>
+        class ComparisonTester {
+            constructor() {
+                this.testData = null;
+                this.legacyResults = [];
+                this.standaloneResults = [];
+                this.setupEventListeners();
+            }
+
+            setupEventListeners() {
+                document.getElementById('fileInput').addEventListener('change', (e) => this.handleFileSelect(e));
+                document.getElementById('testLegacy').addEventListener('click', () => this.testLegacy());
+                document.getElementById('testStandalone').addEventListener('click', () => this.testStandalone());
+                document.getElementById('testComparison').addEventListener('click', () => this.runComparison());
+                document.getElementById('clearResults').addEventListener('click', () => this.clearResults());
+            }
+
+            handleFileSelect(event) {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        this.testData = new Uint8Array(e.target.result);
+                        this.updateStatus('fileSelected', true);
+                    };
+                    reader.readAsArrayBuffer(file);
+                }
+            }
+
+            showProgress(show) {
+                const container = document.getElementById('progressContainer');
+                const bar = document.getElementById('progressBar');
+                container.style.display = show ? 'block' : 'none';
+                if (!show) bar.style.width = '0%';
+            }
+
+            updateProgress(percent) {
+                document.getElementById('progressBar').style.width = percent + '%';
+            }
+
+            updateStatus(type, success, details = '') {
+                const elements = {
+                    'legacy': { status: 'legacyStatus', info: 'legacyInfo', memory: 'legacyMemory', results: 'legacyResults' },
+                    'standalone': { status: 'standaloneStatus', info: 'standaloneInfo', memory: 'standaloneMemory', results: 'standaloneResults' },
+                    'fileSelected': { status: null }
+                };
+
+                if (type === 'fileSelected') {
+                    console.log('Test file loaded successfully');
+                    return;
+                }
+
+                const elem = elements[type];
+                if (!elem) return;
+
+                const statusEl = document.getElementById(elem.status);
+                statusEl.className = 'status ' + (success ? 'success' : 'error');
+                statusEl.textContent = success ? 'Success' : 'Failed';
+
+                if (elem.info && details) {
+                    document.getElementById(elem.info).innerHTML = details;
+                }
+            }
+
+            async testImplementation(processor, type) {
+                const results = [];
+                const startTime = performance.now();
+                
+                try {
+                    // Initialize processor
+                    const initSuccess = await processor.init();
+                    if (!initSuccess) {
+                        throw new Error('Failed to initialize processor');
+                    }
+
+                    // Process data in chunks
+                    const chunkSize = 8192;
+                    let offset = 0;
+                    let totalChunks = Math.ceil(this.testData.length / chunkSize);
+
+                    while (offset < this.testData.length) {
+                        const chunk = this.testData.slice(offset, Math.min(offset + chunkSize, this.testData.length));
+                        const result = processor.processChunk(chunk);
+                        
+                        if (result) {
+                            results.push({
+                                scanLevel: result.scanLevel,
+                                dataSize: result.jpegData.length,
+                                dataHash: await this.hashData(result.jpegData),
+                                dataURL: result.dataURL
+                            });
+                        }
+
+                        offset += chunkSize;
+                        this.updateProgress(Math.round((offset / this.testData.length) * 100));
+                        
+                        // Allow UI updates
+                        await new Promise(resolve => setTimeout(resolve, 1));
+                    }
+
+                    const endTime = performance.now();
+                    const processingTime = endTime - startTime;
+
+                    // Get memory info
+                    const memoryInfo = processor.getMemoryInfo();
+
+                    // Cleanup
+                    processor.cleanup();
+
+                    return {
+                        success: true,
+                        results: results,
+                        processingTime: processingTime,
+                        memoryInfo: memoryInfo,
+                        totalScans: results.length
+                    };
+
+                } catch (error) {
+                    return {
+                        success: false,
+                        error: error.message,
+                        results: results
+                    };
+                }
+            }
+
+            async hashData(data) {
+                // Simple hash for comparison (not cryptographically secure)
+                let hash = 0;
+                for (let i = 0; i < data.length; i++) {
+                    hash = ((hash << 5) - hash) + data[i];
+                    hash = hash & hash; // Convert to 32-bit integer
+                }
+                return hash.toString(16);
+            }
+
+            async testLegacy() {
+                if (!this.testData) {
+                    alert('Please select a file first');
+                    return;
+                }
+
+                this.showProgress(true);
+                this.updateProgress(0);
+
+                const processor = new LegacyJPEGProcessor();
+                const result = await this.testImplementation(processor, 'legacy');
+
+                this.updateStatus('legacy', result.success);
+                
+                if (result.success) {
+                    this.legacyResults = result.results;
+                    this.displayResults('legacy', result);
+                } else {
+                    document.getElementById('legacyResults').innerHTML = '<p style="color: red;">Error: ' + result.error + '</p>';
+                }
+
+                this.showProgress(false);
+            }
+
+            async testStandalone() {
+                if (!this.testData) {
+                    alert('Please select a file first');
+                    return;
+                }
+
+                this.showProgress(true);
+                this.updateProgress(0);
+
+                try {
+                    const processor = new StandaloneJPEGProcessor();
+                    await processor.load('jsk_web_standalone.wasm');
+                    const result = await this.testImplementation(processor, 'standalone');
+
+                    this.updateStatus('standalone', result.success);
+                    
+                    if (result.success) {
+                        this.standaloneResults = result.results;
+                        this.displayResults('standalone', result);
+                    } else {
+                        document.getElementById('standaloneResults').innerHTML = '<p style="color: red;">Error: ' + result.error + '</p>';
+                    }
+                } catch (error) {
+                    this.updateStatus('standalone', false);
+                    document.getElementById('standaloneResults').innerHTML = '<p style="color: red;">Error: ' + error.message + '</p>';
+                }
+
+                this.showProgress(false);
+            }
+
+            displayResults(type, result) {
+                const infoHtml = `
+                    <p><strong>Processing Time:</strong> ${result.processingTime.toFixed(2)}ms</p>
+                    <p><strong>Total Scans:</strong> ${result.totalScans}</p>
+                `;
+
+                const memoryHtml = `
+                    <div class="memory-info">
+                        <strong>Memory Info:</strong><br>
+                        ${JSON.stringify(result.memoryInfo, null, 2)}
+                    </div>
+                `;
+
+                let resultsHtml = '<h4>Scan Results:</h4>';
+                result.results.forEach((scan, index) => {
+                    resultsHtml += `
+                        <div style="margin: 10px 0; padding: 10px; border: 1px solid #ddd; border-radius: 3px;">
+                            <strong>Scan ${scan.scanLevel}:</strong> ${scan.dataSize} bytes (hash: ${scan.dataHash})<br>
+                            <img src="${scan.dataURL}" class="image-preview" alt="Scan ${scan.scanLevel}">
+                        </div>
+                    `;
+                });
+
+                document.getElementById(type + 'Info').innerHTML = infoHtml;
+                document.getElementById(type + 'Memory').innerHTML = memoryHtml;
+                document.getElementById(type + 'Results').innerHTML = resultsHtml;
+            }
+
+            async runComparison() {
+                if (!this.testData) {
+                    alert('Please select a file first');
+                    return;
+                }
+
+                this.showProgress(true);
+                this.updateProgress(0);
+
+                // Test both implementations
+                await this.testLegacy();
+                await this.testStandalone();
+
+                // Compare results
+                this.compareResults();
+                this.showProgress(false);
+            }
+
+            compareResults() {
+                const comparisonDiv = document.getElementById('comparisonResults');
+                
+                if (this.legacyResults.length === 0 || this.standaloneResults.length === 0) {
+                    comparisonDiv.innerHTML = '<div class="comparison-result mismatch">Cannot compare - one or both implementations failed</div>';
+                    return;
+                }
+
+                let comparisonHtml = '<h4>Detailed Comparison:</h4>';
+                let allMatch = true;
+
+                const maxScans = Math.max(this.legacyResults.length, this.standaloneResults.length);
+
+                for (let i = 0; i < maxScans; i++) {
+                    const legacy = this.legacyResults[i];
+                    const standalone = this.standaloneResults[i];
+                    
+                    if (!legacy || !standalone) {
+                        comparisonHtml += `<div class="comparison-result mismatch">Scan ${i+1}: Missing in one implementation</div>`;
+                        allMatch = false;
+                        continue;
+                    }
+
+                    const scanMatch = legacy.scanLevel === standalone.scanLevel &&
+                                    legacy.dataSize === standalone.dataSize &&
+                                    legacy.dataHash === standalone.dataHash;
+
+                    comparisonHtml += `
+                        <div class="comparison-result ${scanMatch ? 'match' : 'mismatch'}">
+                            <strong>Scan ${legacy.scanLevel}:</strong> 
+                            ${scanMatch ? '✓ Match' : '✗ Mismatch'}
+                            <br>Legacy: ${legacy.dataSize} bytes (hash: ${legacy.dataHash})
+                            <br>Standalone: ${standalone.dataSize} bytes (hash: ${standalone.dataHash})
+                        </div>
+                    `;
+
+                    if (!scanMatch) {
+                        allMatch = false;
+                    }
+                }
+
+                // Summary
+                const summaryClass = allMatch ? 'match' : 'mismatch';
+                const summaryText = allMatch ? '✓ All results match!' : '✗ Results differ between implementations';
+                
+                comparisonHtml = `
+                    <div class="comparison-result ${summaryClass}">
+                        <strong>Summary: ${summaryText}</strong>
+                    </div>
+                ` + comparisonHtml;
+
+                comparisonDiv.innerHTML = comparisonHtml;
+            }
+
+            clearResults() {
+                // Clear all result displays
+                const ids = ['legacyStatus', 'legacyInfo', 'legacyMemory', 'legacyResults',
+                           'standaloneStatus', 'standaloneInfo', 'standaloneMemory', 'standaloneResults',
+                           'comparisonResults'];
+                
+                ids.forEach(id => {
+                    const element = document.getElementById(id);
+                    if (id.includes('Status')) {
+                        element.className = 'status pending';
+                        element.textContent = 'Not tested';
+                    } else {
+                        element.innerHTML = '';
+                    }
+                });
+
+                this.legacyResults = [];
+                this.standaloneResults = [];
+                this.showProgress(false);
+            }
+        }
+
+        // Initialize tester when page loads
+        const tester = new ComparisonTester();
+    </script>
+</body>
+</html>

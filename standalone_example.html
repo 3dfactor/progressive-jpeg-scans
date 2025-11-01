@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Standalone WASM JPEG Processing Example</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        .status.success { background-color: #d4edda; color: #155724; }
+        .status.error { background-color: #f8d7da; color: #721c24; }
+        .status.info { background-color: #d1ecf1; color: #0c5460; }
+        .scan-preview {
+            margin: 10px 0;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .scan-preview img {
+            max-width: 200px;
+            margin: 5px;
+            border: 1px solid #ccc;
+        }
+        .memory-info {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: monospace;
+            margin: 10px 0;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .file-input {
+            margin: 10px 0;
+        }
+        .progress {
+            width: 100%;
+            height: 20px;
+            background-color: #e9ecef;
+            border-radius: 10px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+        .progress-bar {
+            height: 100%;
+            background-color: #007bff;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <h1>Standalone WASM JPEG Processing Example</h1>
+    
+    <div class="container">
+        <h2>Direct Standalone WASM Usage</h2>
+        <p>This example demonstrates using the StandaloneJPEGProcessor class directly without the compatibility layer.</p>
+        
+        <div class="file-input">
+            <label for="fileInput">Select a progressive JPEG file:</label><br>
+            <input type="file" id="fileInput" accept=".jpg,.jpeg">
+        </div>
+        
+        <div>
+            <button id="loadWasm">Load WASM Module</button>
+            <button id="processFile" disabled>Process File</button>
+            <button id="clearResults">Clear Results</button>
+        </div>
+        
+        <div id="status" class="status info">Ready to load WASM module</div>
+        
+        <div class="progress" id="progressContainer" style="display: none;">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+        
+        <div id="memoryInfo" class="memory-info" style="display: none;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Processing Results</h2>
+        <div id="results">
+            <p>Load a progressive JPEG file to see scan extraction results.</p>
+        </div>
+    </div>
+
+    <!-- Load standalone wrapper -->
+    <script src="standalone_wrapper.js"></script>
+
+    <script>
+        class StandaloneExample {
+            constructor() {
+                this.processor = null;
+                this.isLoaded = false;
+                this.isInitialized = false;
+                this.setupEventListeners();
+            }
+
+            setupEventListeners() {
+                document.getElementById('loadWasm').addEventListener('click', () => this.loadWasm());
+                document.getElementById('processFile').addEventListener('click', () => this.processFile());
+                document.getElementById('clearResults').addEventListener('click', () => this.clearResults());
+                document.getElementById('fileInput').addEventListener('change', (e) => this.handleFileSelect(e));
+            }
+
+            updateStatus(message, type = 'info') {
+                const statusEl = document.getElementById('status');
+                statusEl.className = 'status ' + type;
+                statusEl.textContent = message;
+            }
+
+            showProgress(show, percent = 0) {
+                const container = document.getElementById('progressContainer');
+                const bar = document.getElementById('progressBar');
+                container.style.display = show ? 'block' : 'none';
+                bar.style.width = percent + '%';
+            }
+
+            updateMemoryInfo() {
+                if (!this.processor || !this.isLoaded) {
+                    document.getElementById('memoryInfo').style.display = 'none';
+                    return;
+                }
+
+                const memoryInfo = this.processor.getMemoryInfo();
+                const memoryEl = document.getElementById('memoryInfo');
+                
+                memoryEl.innerHTML = `
+                    <strong>Memory Usage:</strong><br>
+                    Current: ${(memoryInfo.currentBytes / 1024 / 1024).toFixed(2)} MB (${memoryInfo.currentPages} pages)<br>
+                    Maximum: ${(memoryInfo.maxBytes / 1024 / 1024).toFixed(2)} MB (${memoryInfo.maxPages} pages)<br>
+                    Usage: ${((memoryInfo.currentBytes / memoryInfo.maxBytes) * 100).toFixed(1)}%
+                `;
+                memoryEl.style.display = 'block';
+            }
+
+            async loadWasm() {
+                const loadBtn = document.getElementById('loadWasm');
+                loadBtn.disabled = true;
+                this.updateStatus('Loading WASM module...', 'info');
+
+                try {
+                    // Create standalone processor
+                    this.processor = new StandaloneJPEGProcessor();
+                    
+                    // Load the WASM module
+                    await this.processor.load('jsk_web_standalone.wasm');
+                    
+                    this.isLoaded = true;
+                    this.updateStatus('WASM module loaded successfully!', 'success');
+                    this.updateMemoryInfo();
+                    
+                    // Enable process button if file is selected
+                    const fileInput = document.getElementById('fileInput');
+                    if (fileInput.files.length > 0) {
+                        document.getElementById('processFile').disabled = false;
+                    }
+                    
+                } catch (error) {
+                    this.updateStatus('Failed to load WASM: ' + error.message, 'error');
+                    console.error('WASM loading error:', error);
+                } finally {
+                    loadBtn.disabled = false;
+                }
+            }
+
+            handleFileSelect(event) {
+                const file = event.target.files[0];
+                const processBtn = document.getElementById('processFile');
+                
+                if (file && this.isLoaded) {
+                    processBtn.disabled = false;
+                    this.updateStatus('File selected. Ready to process.', 'info');
+                } else {
+                    processBtn.disabled = true;
+                }
+            }
+
+            async processFile() {
+                const fileInput = document.getElementById('fileInput');
+                const file = fileInput.files[0];
+                
+                if (!file) {
+                    this.updateStatus('Please select a file first', 'error');
+                    return;
+                }
+
+                if (!this.isLoaded) {
+                    this.updateStatus('Please load WASM module first', 'error');
+                    return;
+                }
+
+                const processBtn = document.getElementById('processFile');
+                processBtn.disabled = true;
+                this.showProgress(true, 0);
+
+                try {
+                    // Initialize processor
+                    this.updateStatus('Initializing JPEG processor...', 'info');
+                    const initSuccess = await this.processor.init();
+                    
+                    if (!initSuccess) {
+                        throw new Error('Failed to initialize JPEG processor');
+                    }
+
+                    this.isInitialized = true;
+                    this.updateStatus('Processing file...', 'info');
+                    this.updateMemoryInfo();
+
+                    // Read file
+                    const arrayBuffer = await file.arrayBuffer();
+                    const data = new Uint8Array(arrayBuffer);
+
+                    // Process in chunks to simulate streaming
+                    const chunkSize = 8192; // 8KB chunks
+                    let offset = 0;
+                    let scanCount = 0;
+                    const results = [];
+
+                    while (offset < data.length) {
+                        const chunk = data.slice(offset, Math.min(offset + chunkSize, data.length));
+                        const result = this.processor.processChunk(chunk);
+                        
+                        if (result) {
+                            scanCount++;
+                            results.push({
+                                scanLevel: result.scanLevel,
+                                dataSize: result.jpegData.length,
+                                dataURL: result.dataURL,
+                                timestamp: Date.now()
+                            });
+                            
+                            this.updateStatus(`Processing... Found scan ${result.scanLevel}`, 'info');
+                        }
+
+                        offset += chunkSize;
+                        const progress = Math.round((offset / data.length) * 100);
+                        this.showProgress(true, progress);
+                        this.updateMemoryInfo();
+
+                        // Allow UI updates
+                        await new Promise(resolve => setTimeout(resolve, 10));
+                    }
+
+                    // Display results
+                    this.displayResults(results);
+                    this.updateStatus(`Processing complete! Found ${scanCount} scans.`, 'success');
+                    this.updateMemoryInfo();
+
+                } catch (error) {
+                    this.updateStatus('Processing failed: ' + error.message, 'error');
+                    console.error('Processing error:', error);
+                } finally {
+                    processBtn.disabled = false;
+                    this.showProgress(false);
+                    
+                    // Cleanup
+                    if (this.isInitialized) {
+                        this.processor.cleanup();
+                        this.isInitialized = false;
+                    }
+                }
+            }
+
+            displayResults(results) {
+                const resultsDiv = document.getElementById('results');
+                
+                if (results.length === 0) {
+                    resultsDiv.innerHTML = '<p>No scans found in the image.</p>';
+                    return;
+                }
+
+                let html = `
+                    <h3>Extracted Scans (${results.length})</h3>
+                    <p>The progressive JPEG was split into ${results.length} individual scans:</p>
+                `;
+
+                results.forEach((scan, index) => {
+                    html += `
+                        <div class="scan-preview">
+                            <h4>Scan ${scan.scanLevel}</h4>
+                            <p><strong>Size:</strong> ${scan.dataSize} bytes</p>
+                            <img src="${scan.dataURL}" alt="Scan ${scan.scanLevel}">
+                            <p><small>Data URL: ${scan.dataURL.substring(0, 50)}...</small></p>
+                        </div>
+                    `;
+                });
+
+                resultsDiv.innerHTML = html;
+            }
+
+            clearResults() {
+                document.getElementById('results').innerHTML = '<p>Load a progressive JPEG file to see scan extraction results.</p>';
+                document.getElementById('fileInput').value = '';
+                document.getElementById('processFile').disabled = true;
+                this.updateStatus('Results cleared. Ready to process another file.', 'info');
+                this.showProgress(false);
+                
+                if (this.isInitialized) {
+                    this.processor.cleanup();
+                    this.isInitialized = false;
+                }
+                
+                this.updateMemoryInfo();
+            }
+        }
+
+        // Initialize example when page loads
+        const example = new StandaloneExample();
+    </script>
+</body>
+</html>
