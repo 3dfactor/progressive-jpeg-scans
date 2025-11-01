@@ -20,11 +20,10 @@ emcc jsk_web.c \
     -g \
     -s WASM=1 \
     -s SIDE_MODULE=1 \
-    -s EXPORTED_FUNCTIONS='["_init_jpeg_stream","_process_jpeg_stream","_get_jpeg_data","_get_jpeg_data_size","_cleanup_jpeg_stream","_malloc","_free"]' \
     -s EXPORTED_RUNTIME_METHODS=[] \
     -s ALLOW_MEMORY_GROWTH=1 \
     -s INITIAL_MEMORY=16MB \
-    -s MAX_MEMORY=128MB \
+    -s MAXIMUM_MEMORY=128MB \
     -s MALLOC=emmalloc \
     -s ABORTING_MALLOC=0 \
     -s ASSERTIONS=1 \

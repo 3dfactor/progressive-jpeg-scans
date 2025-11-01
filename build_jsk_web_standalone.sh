@@ -14,19 +14,19 @@ if ! command -v emcc &> /dev/null; then
     exit 1
 fi
 
-# Build standalone WASM with optimized flags
+# Build standalone WASM with minimal runtime
 emcc jsk_web.c \
+    -o jsk_web_standalone.js \
     -s WASM=1 \
-    -s SIDE_MODULE=1 \
     -s EXPORTED_FUNCTIONS='["_init_jpeg_stream","_process_jpeg_stream","_get_jpeg_data","_get_jpeg_data_size","_cleanup_jpeg_stream","_malloc","_free"]' \
-    -s EXPORTED_RUNTIME_METHODS=[] \
+    -s EXPORTED_RUNTIME_METHODS='["cwrap","HEAPU8"]' \
     -s ALLOW_MEMORY_GROWTH=1 \
-    -s INITIAL_MEMORY=16MB \
-    -s MAX_MEMORY=128MB \
-    -s MALLOC=emmalloc \
-    -s ABORTING_MALLOC=0 \
-    -O2 \
-    -o jsk_web_standalone.wasm
+    -s INITIAL_MEMORY=64MB \
+    -s MAXIMUM_MEMORY=128MB \
+    -s WASM_ASYNC_COMPILATION=0 \
+    -s MODULARIZE=1 \
+    -s EXPORT_NAME="'StandaloneJpegProcessor'" \
+    -O2
 
 echo "✓ Standalone WASM module built successfully: jsk_web_standalone.wasm"
 

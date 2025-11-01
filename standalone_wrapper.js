@@ -32,10 +32,10 @@ class StandaloneJPEGProcessor {
 
   /**
    * Load the WebAssembly module
-   * @param {string} wasmPath - Path to the WASM file (default: 'jsk_web_standalone.wasm')
+   * @param {string} jsPath - Path to the JS file (default: 'jsk_web_standalone.js')
    * @returns {Promise<boolean>} true if loading succeeded
    */
-  async load(wasmPath = 'jsk_web_standalone.wasm') {
+  async load(jsPath = 'jsk_web_standalone.js') {
     if (this.isLoaded) {
       return true;
     }
@@ -46,61 +46,30 @@ class StandaloneJPEGProcessor {
         throw new Error('WebAssembly is not supported in this environment');
       }
 
-      // Create WebAssembly memory
-      this.memory = new WebAssembly.Memory({ 
-        initial: 256, // 16MB in 64KB pages
-        maximum: 2048 // 128MB max
-      });
-
-      // Fetch and instantiate WASM
-      const response = await fetch(wasmPath);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch WASM file: ${response.status} ${response.statusText}`);
-      }
-
-      const wasmBytes = await response.arrayBuffer();
+      // Import the modularized WASM module
+      const { default: initModule } = await import(jsPath);
+      this.wasmModule = await initModule();
       
-      const importObject = {
-        env: {
-          memory: this.memory,
-          abort: () => { 
-            throw new Error('WASM abort called'); 
-          },
-          emscripten_resize_heap: () => {
-            // Handle memory growth requests
-            return 0; // Indicate failure for now, could implement growth logic
-          }
-        }
+      // Get the C-wrapped functions
+      this.exports = {
+        init_jpeg_stream: this.wasmModule.cwrap('init_jpeg_stream', 'number', []),
+        process_jpeg_stream: this.wasmModule.cwrap('process_jpeg_stream', 'number', ['number', 'number']),
+        get_jpeg_data_size: this.wasmModule.cwrap('get_jpeg_data_size', 'number', []),
+        cleanup_jpeg_stream: this.wasmModule.cwrap('cleanup_jpeg_stream', null, []),
+        _malloc: this.wasmModule._malloc,
+        _free: this.wasmModule._free
       };
 
-      const result = await WebAssembly.instantiate(wasmBytes, importObject);
-      this.wasmModule = result.instance;
-      this.exports = this.wasmModule.exports;
-
-      // Validate required exports
-      const requiredExports = [
-        '_init_jpeg_stream',
-        '_process_jpeg_stream', 
-        '_get_jpeg_data',
-        '_get_jpeg_data_size',
-        '_cleanup_jpeg_stream',
-        '_malloc',
-        '_free'
-      ];
-
-      for (const exportName of requiredExports) {
-        if (typeof this.exports[exportName] !== 'function') {
-          throw new Error(`Required export '${exportName}' not found in WASM module`);
-        }
-      }
+      // Set up memory reference after module is ready
+      this.memory = this.wasmModule.HEAPU8.buffer;
 
       this.isLoaded = true;
-      console.log('Standalone WASM module loaded successfully');
+      console.log('✓ Standalone WASM module loaded successfully');
       return true;
 
     } catch (error) {
-      console.error('Failed to load standalone WASM module:', error);
-      throw error;
+      console.error('✗ Failed to load standalone WASM module:', error);
+      return false;
     }
   }
 
@@ -114,7 +83,7 @@ class StandaloneJPEGProcessor {
     }
 
     try {
-      const result = this.exports._init_jpeg_stream();
+      const result = this.exports.init_jpeg_stream();
       this.isInitialized = result === 0;
       this.currentScanLevel = 0;
       return this.isInitialized;
@@ -136,7 +105,7 @@ class StandaloneJPEGProcessor {
       throw new Error('Memory allocation failed');
     }
     
-    const wasmMemory = new Uint8Array(this.memory.buffer);
+    const wasmMemory = new Uint8Array(this.memory);
     wasmMemory.set(dataArray, ptr);
     
     return ptr;
@@ -165,7 +134,7 @@ class StandaloneJPEGProcessor {
       return new Uint8Array(0);
     }
     
-    const wasmMemory = new Uint8Array(this.memory.buffer);
+    const wasmMemory = new Uint8Array(this.memory);
     return new Uint8Array(wasmMemory.subarray(ptr, ptr + size));
   }
 
@@ -199,7 +168,7 @@ class StandaloneJPEGProcessor {
       dataPtr = this._allocateData(dataArray);
 
       // Process the chunk
-      const scanLevel = this.exports._process_jpeg_stream(dataPtr, dataArray.length);
+      const scanLevel = this.exports.process_jpeg_stream(dataPtr, dataArray.length);
 
       // Handle error codes (negative values)
       if (scanLevel < 0) {
@@ -212,8 +181,8 @@ class StandaloneJPEGProcessor {
         this.currentScanLevel = scanLevel;
         
         // Get the JPEG data
-        const jpegDataPtr = this.exports._get_jpeg_data();
-        const jpegDataSize = this.exports._get_jpeg_data_size();
+        const jpegDataPtr = this.wasmModule._get_jpeg_data();
+        const jpegDataSize = this.exports.get_jpeg_data_size();
         
         if (jpegDataPtr && jpegDataSize > 0) {
           // Copy the data from WASM memory
@@ -280,7 +249,7 @@ class StandaloneJPEGProcessor {
   cleanup() {
     if (this.isInitialized && this.exports) {
       try {
-        this.exports._cleanup_jpeg_stream();
+        this.exports.cleanup_jpeg_stream();
       } catch (error) {
         console.error('Error during cleanup:', error);
       }
@@ -309,17 +278,18 @@ class StandaloneJPEGProcessor {
    * Get memory usage statistics
    * @returns {Object} Memory usage info
    */
-  getMemoryInfo() {
-    if (!this.memory) {
-      return { error: 'Memory not initialized' };
+getMemoryInfo() {
+    if (!this.wasmModule) {
+      return { error: 'Module not initialized' };
     }
 
+    const buffer = this.wasmModule.HEAPU8.buffer;
     return {
-      currentPages: this.memory.buffer.byteLength / 65536, // 64KB pages
-      currentBytes: this.memory.buffer.byteLength,
-      maxPages: this.memory.maximum || 2048,
-      maxBytes: (this.memory.maximum || 2048) * 65536
-    };
+       currentPages: buffer.byteLength / 65536, // 64KB pages
+       currentBytes: buffer.byteLength,
+       maxPages: 2048,
+       maxBytes: 2048 * 65536
+     };
   }
 }
 
