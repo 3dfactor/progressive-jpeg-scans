@@ -20,8 +20,20 @@ global.fetch = async (url) => {
 };
 
 // Load the simplified wrapper
-require('./simplified_wrapper.js');
-const SimplifiedJPEGProcessor = global.window.SimplifiedJPEGProcessor;
+const SimplifiedJPEGProcessor = require('./simplified_wrapper.js');
+
+// Mock browser environment for Node.js
+global.window = {};
+global.document = {
+  createElement: () => ({
+    onload: null,
+    onerror: null,
+    src: ''
+  }),
+  head: {
+    appendChild: () => {}
+  }
+};
 
 async function testFile(filename) {
     console.log(`\nTesting ${filename}...`);

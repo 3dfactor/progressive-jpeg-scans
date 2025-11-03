@@ -12,6 +12,8 @@ class SimplifiedJPEGProcessor {
     this.exports = null;
     this.isLoaded = false;
     this.heapOffset = 1024; // Start after static data
+    this.jsMalloc = null; // JavaScript-side malloc
+    this.jsFree = null; // JavaScript-side free
   }
 
   /**
@@ -23,34 +25,64 @@ class SimplifiedJPEGProcessor {
     }
 
     try {
-      // Load WASM module
-      const wasmResponse = await fetch('jsk_web_simplified.wasm');
-      if (!wasmResponse.ok) {
-        throw new Error(`Failed to fetch WASM: ${wasmResponse.status}`);
+      // For Node.js environment
+      if (typeof window === 'undefined') {
+        // Set up Module for Node.js
+        global.Module = {
+          locateFile: (path) => path,
+          wasmBinary: require('fs').readFileSync('./jsk_web_simplified.wasm')
+        };
+        
+        // Load the module
+        const Module = require('./jsk_web_simplified.js');
+        
+        // Wait for Module to be ready
+        await new Promise((resolve) => {
+          if (Module.calledRun) {
+            resolve();
+          } else {
+            Module.onRuntimeInitialized = resolve;
+          }
+        });
+        
+        this.exports = Module;
+        this.memory = Module.memory;
+        this.wasmModule = Module.instance;
+      } else {
+        // Browser environment - load script first
+        const script = document.createElement('script');
+        script.src = 'jsk_web_simplified.js';
+        
+        await new Promise((resolve, reject) => {
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('Failed to load WASM loader'));
+          document.head.appendChild(script);
+        });
+
+        // Wait for Module to be ready
+        await new Promise((resolve) => {
+          if (typeof Module !== 'undefined' && Module.calledRun) {
+            resolve();
+          } else {
+            const originalOnRuntimeInitialized = Module?.onRuntimeInitialized;
+            Module = Module || {};
+            Module.onRuntimeInitialized = () => {
+              if (originalOnRuntimeInitialized) originalOnRuntimeInitialized();
+              resolve();
+            };
+          }
+        });
+
+        // Get exports from the loaded Module
+        this.exports = Module;
+        this.memory = Module.memory;
+        this.wasmModule = Module.instance;
       }
 
-      const wasmBuffer = await wasmResponse.arrayBuffer();
-      
-      // Create WebAssembly memory with larger initial size
-      this.memory = new WebAssembly.Memory({
-        initial: 512,    // 32MB (512 * 64KB pages)
-        maximum: 2048,   // 128MB (2048 * 64KB pages)
-      });
-
-      // Create WASM instance
-      const wasmModule = await WebAssembly.instantiate(wasmBuffer, {
-        env: {
-          memory: this.memory,
-          abort: () => { throw new Error('WASM abort'); }
-        }
-      });
-
-      this.wasmModule = wasmModule.instance;
-      this.exports = this.wasmModule.exports;
       this.isLoaded = true;
 
-      // Initialize heap pointer (start from top of memory)
-      this.heapOffset = this.memory.buffer.byteLength - 1024; // Reserve 1KB for stack
+      // Initialize stack pointer for output parameters
+      this.stackOffset = 0;
 
     } catch (error) {
       throw new Error(`Failed to load WASM module: ${error.message}`);
@@ -58,57 +90,53 @@ class SimplifiedJPEGProcessor {
   }
 
   /**
-   * Allocate memory in WASM for data using our own allocator
+   * Allocate memory in WASM for data using Emscripten's malloc
    */
   _allocateInWasm(dataArray) {
     const dataSize = dataArray.length;
-    const dataPtr = this.heapOffset;
+    const dataPtr = this.exports._malloc(dataSize);
     
-    // Align to 4 bytes
-    const alignedSize = Math.ceil((dataSize + 3) / 4) * 4;
-    this.heapOffset += alignedSize;
-    
-    if (this.heapOffset >= this.memory.buffer.byteLength) {
-      throw new Error('Out of memory');
+    if (dataPtr === 0) {
+      throw new Error('Memory allocation failed in WASM');
     }
 
-    // Copy data to WASM memory
-    const wasmMemory = new Uint8Array(this.memory.buffer);
-    wasmMemory.set(dataArray, dataPtr);
+    // Copy data to Emscripten heap
+    this.exports.HEAPU8.set(dataArray, dataPtr);
 
     return dataPtr;
   }
 
   /**
-   * Allocate space on our simple stack
+   * Allocate space for output parameters using Emscripten's malloc
    */
-  _allocateStack(bytes) {
-    this.stackOffset -= bytes;
-    if (this.stackOffset < 0) {
-      throw new Error('Stack overflow');
+  _allocateOutputParams() {
+    const outputDataPtr = this.exports._malloc(4); // pointer to pointer
+    const outputSizePtr = this.exports._malloc(4); // pointer to size
+    
+    if (outputDataPtr === 0 || outputSizePtr === 0) {
+      throw new Error('Memory allocation failed for output parameters');
     }
-    return this.stackOffset;
+    
+    return { outputDataPtr, outputSizePtr };
   }
 
   /**
-   * Get 32-bit value from WASM memory
+   * Get 32-bit value from Emscripten heap
    */
   _getUint32(offset) {
-    const wasmMemory = new DataView(this.memory.buffer);
-    return wasmMemory.getUint32(offset, true); // little-endian
+    return this.exports.getValue(offset, 'i32');
   }
 
   /**
-   * Get result data from WASM memory
+   * Get result data from Emscripten heap
    */
   _getResultData(ptr, size) {
     if (ptr === 0 || size === 0) {
       return null;
     }
 
-    const wasmMemory = new Uint8Array(this.memory.buffer);
     const result = new Uint8Array(size);
-    result.set(wasmMemory.subarray(ptr, ptr + size));
+    result.set(this.exports.HEAPU8.subarray(ptr, ptr + size));
     return result;
   }
 
@@ -138,22 +166,21 @@ class SimplifiedJPEGProcessor {
     }
 
     let dataPtr = 0;
-    const originalStackOffset = this.stackOffset;
+    let outputParams = null;
 
     try {
       // Allocate space for input data
       dataPtr = this._allocateInWasm(dataArray);
       
-      // Allocate space for output parameters on stack
-      const outputDataOffset = this._allocateStack(8); // 2 pointers (4 bytes each)
-      const outputSizeOffset = outputDataOffset + 4; // Second pointer
+      // Allocate space for output parameters
+      outputParams = this._allocateOutputParams();
 
       // Call the WASM function
       const scanLevel = this.exports._process_jpeg_data(
         dataPtr,
         dataArray.length,
-        outputDataOffset,
-        outputSizeOffset
+        outputParams.outputDataPtr,
+        outputParams.outputSizePtr
       );
 
       // Handle error codes
@@ -162,13 +189,20 @@ class SimplifiedJPEGProcessor {
         throw new Error(`JPEG processing failed: ${errorMessage}`);
       }
 
-      // Get output data and size from stack
-      const resultDataPtr = this._getUint32(outputDataOffset);
-      const resultDataSize = this._getUint32(outputSizeOffset);
+      // Get the pointers to the output data and size
+      const resultDataPtrPtr = this._getUint32(outputParams.outputDataPtr);
+      const resultSizePtr = this._getUint32(outputParams.outputSizePtr);
+      
+      // Get the actual output data and size
+      const resultDataPtr = this._getUint32(resultDataPtrPtr);
+      const resultDataSize = this._getUint32(resultSizePtr);
 
       let jpegData = null;
       if (scanLevel > 0 && resultDataPtr !== 0 && resultDataSize > 0) {
         jpegData = this._getResultData(resultDataPtr, resultDataSize);
+        
+        // Free the allocated result data
+        this.exports._free(resultDataPtr);
       }
 
       return {
@@ -177,8 +211,12 @@ class SimplifiedJPEGProcessor {
       };
 
     } finally {
-      // Restore stack pointer (we don't actually free memory in this simple version)
-      this.stackOffset = originalStackOffset;
+      // Clean up allocated memory
+      if (dataPtr !== 0) this.exports._free(dataPtr);
+      if (outputParams) {
+        this.exports._free(outputParams.outputDataPtr);
+        this.exports._free(outputParams.outputSizePtr);
+      }
     }
   }
 
