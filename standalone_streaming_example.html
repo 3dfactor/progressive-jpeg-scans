@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Standalone WASM Streaming Example</title>
+    <link
+      rel="stylesheet"
+      href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css"
+      integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T"
+      crossorigin="anonymous"
+    />
+    <style>
+      .preview-container {
+        border: 2px solid #ddd;
+        padding: 20px;
+        margin: 20px 0;
+        background: #f9f9f9;
+        min-height: 400px;
+        text-align: center;
+      }
+      .preview-container img {
+        max-width: 100%;
+        height: auto;
+      }
+      .scan-info {
+        margin: 10px 0;
+        padding: 10px;
+        background: #e9ecef;
+        border-radius: 5px;
+      }
+      .progress {
+        margin: 20px 0;
+      }
+      .alert {
+        margin: 20px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <a href="index.html" class="btn btn-default" role="button">« Back</a>
+      <h1 class="mt-4">Standalone WASM Streaming Example</h1>
+
+      <div class="alert alert-success">
+        <strong>🚀 Standalone WASM Benefits:</strong>
+        <ul>
+          <li><strong>93% Size Reduction:</strong> ~24KB vs ~335KB legacy</li>
+          <li>
+            <strong>Faster Loading:</strong> No Emscripten runtime overhead
+          </li>
+          <li>
+            <strong>Zero Dependencies:</strong> Pure WebAssembly interface
+          </li>
+          <li><strong>Better Performance:</strong> Direct memory management</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-body">
+          <h5 class="card-title">Upload Progressive JPEG</h5>
+          <input
+            type="file"
+            accept="image/jpeg"
+            class="form-control"
+            id="jpeg-file-input"
+          />
+          <div
+            class="progress mt-3"
+            style="display: none"
+            id="progress-bar-container"
+          >
+            <div
+              class="progress-bar progress-bar-striped progress-bar-animated"
+              role="progressbar"
+              id="progress-bar"
+              style="width: 0%"
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="scan-info" id="scan-info" style="display: none">
+        <strong>Current Scan:</strong> <span id="current-scan">0</span> |
+        <strong>Status:</strong> <span id="status">Ready</span> |
+        <strong>Memory Usage:</strong> <span id="memory-usage">0 MB</span>
+      </div>
+
+      <div class="preview-container" id="preview-container">
+        <p class="text-muted">
+          No image loaded. Upload a progressive JPEG to see standalone WASM
+          streaming in action.
+        </p>
+      </div>
+
+      <div class="card mt-4">
+        <div class="card-body">
+          <h5 class="card-title">About Standalone WASM Streaming</h5>
+          <p>
+            This example demonstrates the
+            <strong>standalone WebAssembly</strong> implementation that
+            eliminates Emscripten dependencies while providing the same
+            functionality.
+          </p>
+          <h6>Key Features:</h6>
+          <ul>
+            <li>
+              <strong>Modular Build:</strong> WASM embedded in JavaScript for
+              easy loading
+            </li>
+            <li>
+              <strong>Direct Interface:</strong> No Emscripten runtime
+              abstraction layer
+            </li>
+            <li>
+              <strong>Memory Efficient:</strong> Direct WebAssembly memory
+              management
+            </li>
+            <li>
+              <strong>Browser Compatible:</strong> Works in any WASM-supporting
+              browser
+            </li>
+            <li><strong>Auto-Cleanup:</strong> Proper resource management</li>
+          </ul>
+          <p>
+            The standalone processor processes JPEG data incrementally (in 8KB
+            chunks by default), detects complete scan boundaries in partial
+            data, and generates valid JPEGs with proper EOI markers for each
+            scan.
+          </p>
+          <div class="alert alert-info mt-3">
+            <strong>💡 Tip:</strong> Compare this with the
+            <a href="streaming_example.html">legacy streaming example</a>
+            to see the performance and size benefits of standalone WASM.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Load standalone wrapper -->
+    <script src="standalone_wrapper.js"></script>
+
+    <script>
+      // Wait for page to load
+      document.addEventListener("DOMContentLoaded", async () => {
+        console.log("Standalone WASM Streaming Example loaded");
+
+        document
+          .getElementById("jpeg-file-input")
+          .addEventListener("change", async (event) => {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Reset UI
+            const previewContainer =
+              document.getElementById("preview-container");
+            previewContainer.innerHTML =
+              '<p class="text-muted">Loading standalone WASM and processing...</p>';
+            document.getElementById("scan-info").style.display = "block";
+            document.getElementById("progress-bar-container").style.display =
+              "flex";
+            document.getElementById("status").textContent = "Loading WASM...";
+            document.getElementById("memory-usage").textContent = "0 MB";
+
+            let lastScan = 0;
+            const fileSize = file.size;
+            let processedBytes = 0;
+
+            try {
+              // Create and load standalone processor
+              const processor = new StandaloneJPEGProcessor();
+              console.log("Loading standalone WASM...");
+
+              const loaded = await processor.load("jsk_web_standalone.js");
+              if (!loaded) {
+                throw new Error("Failed to load standalone WASM");
+              }
+
+              console.log("Standalone WASM loaded successfully");
+              document.getElementById("status").textContent = "Initializing...";
+
+              // Initialize processor
+              const initialized = processor.init();
+              if (!initialized) {
+                throw new Error("Failed to initialize processor");
+              }
+
+              console.log("Processor initialized successfully");
+              document.getElementById("status").textContent = "Processing...";
+
+              // Update memory usage
+              const memInfo = processor.getMemoryInfo();
+              const memoryMB = (memInfo.currentBytes / 1024 / 1024).toFixed(2);
+              document.getElementById("memory-usage").textContent =
+                `${memoryMB} MB`;
+
+              await processFileStreaming(
+                file,
+                // onScan callback
+                (scanLevel, dataURL, jpegData) => {
+                  console.log(
+                    `New scan available: Level ${scanLevel}, Size: ${jpegData.length} bytes`,
+                  );
+
+                  // Update preview image
+                  previewContainer.innerHTML = `
+                                    <h4>Scan ${scanLevel} Available</h4>
+                                    <img src="${dataURL}" alt="Scan ${scanLevel}" />
+                                    <p><strong>Size:</strong> ${jpegData.length} bytes</p>
+                                `;
+
+                  // Update scan info
+                  document.getElementById("current-scan").textContent =
+                    scanLevel;
+                  document.getElementById("status").textContent =
+                    `Processing... Found scan ${scanLevel}`;
+                  lastScan = scanLevel;
+
+                  // Update memory usage
+                  const currentMemInfo = processor.getMemoryInfo();
+                  const currentMemoryMB = (
+                    currentMemInfo.currentBytes /
+                    1024 /
+                    1024
+                  ).toFixed(2);
+                  document.getElementById("memory-usage").textContent =
+                    `${currentMemoryMB} MB`;
+                },
+                // onComplete callback
+                (finalScanLevel) => {
+                  console.log(
+                    `Processing complete. Total scans: ${finalScanLevel}`,
+                  );
+                  document.getElementById("status").textContent =
+                    finalScanLevel > 0
+                      ? `Complete (${finalScanLevel} scans)`
+                      : "Complete (baseline JPEG)";
+                  document.getElementById("progress-bar").style.width = "100%";
+
+                  setTimeout(() => {
+                    document.getElementById(
+                      "progress-bar-container",
+                    ).style.display = "none";
+                  }, 1000);
+                },
+                // onError callback
+                (error) => {
+                  console.error("Processing error:", error);
+                  document.getElementById("status").textContent = "Error";
+                  previewContainer.innerHTML = `<div class="alert alert-danger">Error: ${error.message}</div>`;
+                },
+                // Chunk size (8KB)
+                8192,
+              );
+
+              // Cleanup
+              processor.cleanup();
+              console.log("Processor cleaned up successfully");
+            } catch (error) {
+              console.error("Unexpected error:", error);
+              document.getElementById("status").textContent = "Error";
+              previewContainer.innerHTML = `<div class="alert alert-danger">Unexpected error: ${error.message}</div>`;
+            }
+          });
+      });
+    </script>
+  </body>
+</html>
+

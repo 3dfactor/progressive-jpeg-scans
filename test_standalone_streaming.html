@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Standalone WASM Streaming Test</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .test-section {
+        border: 1px solid #ddd;
+        padding: 20px;
+        margin: 20px 0;
+        background: #f9f9f9;
+        border-radius: 5px;
+      }
+      .test-result {
+        padding: 10px;
+        margin: 10px 0;
+        border-radius: 4px;
+      }
+      .pass {
+        background: #d4edda;
+        color: #155724;
+        border: 1px solid #c3e6cb;
+      }
+      .fail {
+        background: #f8d7da;
+        color: #721c24;
+        border: 1px solid #f5c6cb;
+      }
+      .info {
+        background: #d1ecf1;
+        color: #0c5460;
+        border: 1px solid #bee5eb;
+      }
+      pre {
+        background: #f4f4f4;
+        padding: 10px;
+        border-radius: 4px;
+        overflow-x: auto;
+      }
+      #test-output {
+        max-height: 400px;
+        overflow-y: auto;
+      }
+      .preview-container {
+        border: 2px solid #ddd;
+        padding: 20px;
+        margin: 20px 0;
+        background: #f9f9f9;
+        min-height: 400px;
+        text-align: center;
+      }
+      .preview-container img {
+        max-width: 100%;
+        height: auto;
+      }
+      .scan-info {
+        margin: 10px 0;
+        padding: 10px;
+        background: #e9ecef;
+        border-radius: 5px;
+      }
+      .progress {
+        margin: 20px 0;
+      }
+      .progress-bar {
+        height: 20px;
+        background-color: #007bff;
+        transition: width 0.3s ease;
+      }
+      button {
+        background-color: #007bff;
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 5px;
+        cursor: pointer;
+        margin: 5px;
+      }
+      button:hover {
+        background-color: #0056b3;
+      }
+      button:disabled {
+        background-color: #6c757d;
+        cursor: not-allowed;
+      }
+    </style>
+  </head>
+  <body>
+    <a href="index.html" style="float: right">« Back</a>
+    <h1>Standalone WASM Streaming Test</h1>
+
+    <div class="test-section">
+      <h2>Test Controls</h2>
+      <p>
+        This test validates the standalone WebAssembly implementation with
+        comprehensive testing.
+      </p>
+
+      <label for="fileInput">Select a progressive JPEG file:</label>
+      <input type="file" id="fileInput" accept=".jpg,.jpeg" />
+
+      <div>
+        <button id="run-tests">Run All Tests</button>
+        <button id="test-file">Test File Processing</button>
+        <button id="clear-results">Clear Results</button>
+      </div>
+    </div>
+
+    <div class="test-section">
+      <h2>Test Results</h2>
+      <div id="test-output"></div>
+    </div>
+
+    <div class="test-section">
+      <h2>File Processing Preview</h2>
+      <div class="scan-info" id="scan-info" style="display: none">
+        <strong>Current Scan:</strong> <span id="current-scan">0</span> |
+        <strong>Status:</strong> <span id="status">Ready</span>
+      </div>
+
+      <div class="preview-container" id="preview-container">
+        <p>
+          No image loaded. Upload a progressive JPEG to see standalone WASM
+          streaming in action.
+        </p>
+      </div>
+
+      <div class="progress" id="progress-container" style="display: none">
+        <div class="progress-bar" id="progress-bar" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <!-- Load standalone wrapper -->
+    <script src="standalone_wrapper.js"></script>
+
+    <script>
+      class StandaloneTester {
+        constructor() {
+          this.testOutput = [];
+          this.processor = null;
+          this.setupEventListeners();
+        }
+
+        setupEventListeners() {
+          document
+            .getElementById("run-tests")
+            .addEventListener("click", () => this.runAllTests());
+          document
+            .getElementById("test-file")
+            .addEventListener("click", () => this.testFileProcessing());
+          document
+            .getElementById("clear-results")
+            .addEventListener("click", () => this.clearResults());
+          document
+            .getElementById("fileInput")
+            .addEventListener("change", (e) => this.handleFileSelect(e));
+        }
+
+        log(message, type = "info") {
+          const className =
+            type === "pass" ? "pass" : type === "fail" ? "fail" : "info";
+          this.testOutput.push({ message, className });
+          this.updateOutput();
+        }
+
+        updateOutput() {
+          const outputDiv = document.getElementById("test-output");
+          outputDiv.innerHTML = this.testOutput
+            .map(
+              (item) =>
+                `<div class="test-result ${item.className}">${item.message}</div>`,
+            )
+            .join("");
+          outputDiv.scrollTop = outputDiv.scrollHeight;
+        }
+
+        clearResults() {
+          this.testOutput = [];
+          this.updateOutput();
+          document.getElementById("preview-container").innerHTML =
+            "<p>No image loaded. Upload a progressive JPEG to see standalone WASM streaming in action.</p>";
+          document.getElementById("scan-info").style.display = "none";
+          document.getElementById("progress-container").style.display = "none";
+        }
+
+        async runAllTests() {
+          this.clearResults();
+          this.log("Starting Standalone WASM Tests...", "info");
+          this.log("=".repeat(50), "info");
+
+          try {
+            await this.testLoading();
+            await this.testInitialization();
+            await this.testMemoryManagement();
+            await this.testErrorHandling();
+            await this.testCleanup();
+
+            this.log("=".repeat(50), "info");
+            this.log("All standalone WASM tests completed!", "pass");
+          } catch (error) {
+            this.log(`Test suite error: ${error.message}`, "fail");
+            console.error(error);
+          }
+        }
+
+        async testLoading() {
+          this.log("Test: WASM Loading", "info");
+
+          try {
+            this.processor = new StandaloneJPEGProcessor();
+            const loaded = await this.processor.load("jsk_web_standalone.js");
+
+            if (loaded) {
+              this.log("✓ Standalone WASM loaded successfully", "pass");
+              this.log(
+                `✓ Memory available: ${this.processor.getMemoryInfo().currentBytes} bytes`,
+                "pass",
+              );
+            } else {
+              this.log("✗ Failed to load standalone WASM", "fail");
+              return;
+            }
+          } catch (error) {
+            this.log(`✗ Loading test failed: ${error.message}`, "fail");
+          }
+        }
+
+        async testInitialization() {
+          this.log("Test: Initialization", "info");
+
+          if (!this.processor) {
+            this.log(
+              "✗ Processor not loaded - skipping initialization test",
+              "fail",
+            );
+            return;
+          }
+
+          try {
+            const initialized = this.processor.init();
+            if (initialized) {
+              this.log("✓ Processor initialized successfully", "pass");
+              this.log(`✓ Ready state: ${this.processor.isReady()}`, "pass");
+            } else {
+              this.log("✗ Failed to initialize processor", "fail");
+            }
+          } catch (error) {
+            this.log(`✗ Initialization test failed: ${error.message}`, "fail");
+          }
+        }
+
+        async testMemoryManagement() {
+          this.log("Test: Memory Management", "info");
+
+          if (!this.processor || !this.processor.isReady()) {
+            this.log("✗ Processor not ready - skipping memory test", "fail");
+            return;
+          }
+
+          try {
+            const memInfo = this.processor.getMemoryInfo();
+            this.log(
+              `✓ Memory info available: ${JSON.stringify(memInfo, null, 2)}`,
+              "pass",
+            );
+
+            if (memInfo.currentBytes > 0 && memInfo.maxBytes > 0) {
+              this.log("✓ Memory allocation working", "pass");
+            } else {
+              this.log("✗ Invalid memory values", "fail");
+            }
+          } catch (error) {
+            this.log(
+              `✗ Memory management test failed: ${error.message}`,
+              "fail",
+            );
+          }
+        }
+
+        async testErrorHandling() {
+          this.log("Test: Error Handling", "info");
+
+          if (!this.processor || !this.processor.isReady()) {
+            this.log("✗ Processor not ready - skipping error test", "fail");
+            return;
+          }
+
+          try {
+            // Test with invalid data (should handle gracefully)
+            const invalidData = new Uint8Array([0x00, 0x00, 0x00]);
+            const result = this.processor.processChunk(invalidData);
+
+            if (result === null) {
+              this.log(
+                "✓ Invalid data handled gracefully (returned null)",
+                "pass",
+              );
+            } else {
+              this.log(
+                "ℹ Invalid data processed (may be waiting for more data)",
+                "info",
+              );
+            }
+          } catch (error) {
+            this.log(`✗ Error handling test failed: ${error.message}`, "fail");
+          }
+        }
+
+        async testCleanup() {
+          this.log("Test: Cleanup", "info");
+
+          if (!this.processor || !this.processor.isReady()) {
+            this.log("✗ Processor not ready - skipping cleanup test", "fail");
+            return;
+          }
+
+          try {
+            this.processor.cleanup();
+            this.log("✓ Cleanup completed successfully", "pass");
+
+            // Verify cleanup worked
+            const readyAfterCleanup = this.processor.isReady();
+            if (!readyAfterCleanup) {
+              this.log("✓ Processor correctly not ready after cleanup", "pass");
+            } else {
+              this.log("✗ Processor still ready after cleanup", "fail");
+            }
+          } catch (error) {
+            this.log(`✗ Cleanup test failed: ${error.message}`, "fail");
+          }
+        }
+
+        handleFileSelect(event) {
+          const file = event.target.files[0];
+          if (file) {
+            document.getElementById("test-file").disabled = false;
+          }
+        }
+
+        async testFileProcessing() {
+          const fileInput = document.getElementById("fileInput");
+          const file = fileInput.files[0];
+
+          if (!file) {
+            alert("Please select a file first");
+            return;
+          }
+
+          if (!this.processor) {
+            alert("Please run tests first to load WASM");
+            return;
+          }
+
+          const progressContainer =
+            document.getElementById("progress-container");
+          const progressBar = document.getElementById("progress-bar");
+          const previewContainer = document.getElementById("preview-container");
+          const scanInfo = document.getElementById("scan-info");
+
+          try {
+            // Initialize processor
+            this.processor.init();
+            scanInfo.style.display = "block";
+            document.getElementById("status").textContent = "Processing...";
+
+            // Read file
+            const arrayBuffer = await file.arrayBuffer();
+            const data = new Uint8Array(arrayBuffer);
+
+            // Process in chunks to simulate streaming
+            const chunkSize = 8192; // 8KB chunks
+            let offset = 0;
+            let scanCount = 0;
+
+            progressContainer.style.display = "block";
+            previewContainer.innerHTML = "<p>Processing file...</p>";
+
+            while (offset < data.length) {
+              const chunk = data.slice(
+                offset,
+                Math.min(offset + chunkSize, data.length),
+              );
+              const result = this.processor.processChunk(chunk);
+
+              if (result) {
+                scanCount++;
+                this.log(
+                  `✓ Scan ${result.scanLevel} detected (${result.jpegData.length} bytes)`,
+                  "pass",
+                );
+
+                // Update preview
+                previewContainer.innerHTML = `
+                                <h4>Current Scan: ${result.scanLevel}</h4>
+                                <img src="${result.dataURL}" alt="Scan ${result.scanLevel}" />
+                                <p><strong>Size:</strong> ${result.jpegData.length} bytes</p>
+                            `;
+
+                // Update scan info
+                document.getElementById("current-scan").textContent =
+                  result.scanLevel;
+                document.getElementById("status").textContent =
+                  `Processing... Found scan ${result.scanLevel}`;
+              }
+
+              offset += chunkSize;
+              const progress = Math.round((offset / data.length) * 100);
+              progressBar.style.width = progress + "%";
+
+              // Allow UI updates
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+
+            this.processor.cleanup();
+            this.log(
+              `✓ File processing complete - ${scanCount} scans found`,
+              "pass",
+            );
+            document.getElementById("status").textContent =
+              `Complete (${scanCount} scans)`;
+          } catch (error) {
+            this.log(`✗ File processing failed: ${error.message}`, "fail");
+            document.getElementById("status").textContent = "Error";
+            previewContainer.innerHTML = `<div style="color: red;">Error: ${error.message}</div>`;
+          } finally {
+            progressContainer.style.display = "none";
+          }
+        }
+      }
+
+      // Initialize tester when page loads
+      const tester = new StandaloneTester();
+    </script>
+  </body>
+</html>
+
