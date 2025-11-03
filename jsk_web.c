@@ -348,3 +348,8 @@ int process_jpeg_data(const uint8_t *data, size_t data_size,
 
   return highest_scan + 1; /* Return scan level (1-based) */
 }
+
+/* Include Emscripten memory functions */
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif

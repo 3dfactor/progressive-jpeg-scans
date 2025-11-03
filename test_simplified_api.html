@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simplified JPEG API Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .test-section {
+            border: 1px solid #ddd;
+            margin: 20px 0;
+            padding: 20px;
+            border-radius: 5px;
+        }
+        .test-section h2 {
+            margin-top: 0;
+            color: #333;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .pass { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .fail { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .info { background-color: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #6c757d; cursor: not-allowed; }
+        .file-input {
+            margin: 10px 0;
+        }
+        .result-image {
+            max-width: 300px;
+            margin: 10px;
+            border: 1px solid #ddd;
+        }
+        .comparison {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        .comparison-item {
+            text-align: center;
+        }
+        #log {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            white-space: pre-wrap;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>Simplified JPEG Progressive Scan API Test</h1>
+    
+    <div class="test-section">
+        <h2>WASM Module Loading</h2>
+        <button id="loadWasm">Load WASM Module</button>
+        <div id="loadingStatus"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>File Processing Test</h2>
+        <div class="file-input">
+            <input type="file" id="fileInput" accept=".jpg,.jpeg">
+            <button id="processFile" disabled>Process File</button>
+        </div>
+        <div id="processingStatus"></div>
+        <div id="resultDisplay"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Sample Images Test</h2>
+        <button id="testSamples" disabled>Test Sample Images</button>
+        <div id="samplesStatus"></div>
+        <div id="samplesResults"></div>
+    </div>
+
+    <div class="test-section">
+        <h2>Test Log</h2>
+        <div id="log"></div>
+        <button id="clearLog">Clear Log</button>
+    </div>
+
+    <script src="simplified_wrapper.js"></script>
+    <script>
+        let processor = null;
+
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = type;
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(logEntry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function showStatus(elementId, message, type) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<div class="status ${type}">${message}</div>`;
+        }
+
+        function displayResult(result, filename) {
+            const resultDiv = document.getElementById('resultDisplay');
+            
+            let html = `<h3>Results for ${filename}</h3>`;
+            html += `<p><strong>Scan Level:</strong> ${result.scanLevel}</p>`;
+            
+            if (result.jpegData) {
+                const blob = new Blob([result.jpegData], { type: 'image/jpeg' });
+                const url = URL.createObjectURL(blob);
+                html += `<p><strong>Output Image:</strong></p>`;
+                html += `<img src="${url}" alt="Processed scan ${result.scanLevel}" class="result-image">`;
+                html += `<p><a href="${url}" download="scan_${result.scanLevel}_${filename}">Download Image</a></p>`;
+            } else {
+                html += `<p>No complete scans found in image</p>`;
+            }
+            
+            resultDiv.innerHTML = html;
+        }
+
+        async function loadWasm() {
+            try {
+                showStatus('loadingStatus', 'Loading WASM module...', 'info');
+                log('Initializing SimplifiedJPEGProcessor...');
+                
+                processor = new SimplifiedJPEGProcessor();
+                await processor.load();
+                
+                showStatus('loadingStatus', '✓ WASM module loaded successfully', 'pass');
+                log('✓ WASM module loaded successfully');
+                
+                // Enable other buttons
+                document.getElementById('processFile').disabled = false;
+                document.getElementById('testSamples').disabled = false;
+                
+            } catch (error) {
+                showStatus('loadingStatus', `✗ Failed to load WASM: ${error.message}`, 'fail');
+                log(`✗ Failed to load WASM: ${error.message}`, 'fail');
+            }
+        }
+
+        async function processFile(file) {
+            try {
+                showStatus('processingStatus', 'Processing file...', 'info');
+                log(`Processing file: ${file.name} (${file.size} bytes)`);
+                
+                const arrayBuffer = await file.arrayBuffer();
+                const result = await processor.processJpeg(arrayBuffer);
+                
+                showStatus('processingStatus', `✓ Processing complete - Scan level: ${result.scanLevel}`, 'pass');
+                log(`✓ Processing complete - Scan level: ${result.scanLevel}, Output size: ${result.jpegData ? result.jpegData.length : 0} bytes`);
+                
+                displayResult(result, file.name);
+                
+            } catch (error) {
+                showStatus('processingStatus', `✗ Processing failed: ${error.message}`, 'fail');
+                log(`✗ Processing failed: ${error.message}`, 'fail');
+            }
+        }
+
+        async function testSampleImages() {
+            const sampleFiles = [
+                'test_scan_001.jpg',
+                'test_scan_002.jpg', 
+                'test_scan_004.jpg',
+                'test_scan_006.jpg',
+                'test_scan_007.jpg',
+                'test_scan_010.jpg',
+                'test_scan_011.jpg'
+            ];
+
+            showStatus('samplesStatus', 'Testing sample images...', 'info');
+            log('Starting batch test of sample images...');
+            
+            const resultsDiv = document.getElementById('samplesResults');
+            resultsDiv.innerHTML = '<div class="comparison">';
+            
+            let successCount = 0;
+            let totalCount = 0;
+
+            for (const filename of sampleFiles) {
+                try {
+                    totalCount++;
+                    log(`Testing ${filename}...`);
+                    
+                    const response = await fetch(filename);
+                    if (!response.ok) {
+                        throw new Error(`Failed to fetch ${filename}: ${response.status}`);
+                    }
+                    
+                    const arrayBuffer = await response.arrayBuffer();
+                    const result = await processor.processJpeg(arrayBuffer);
+                    
+                    successCount++;
+                    log(`✓ ${filename} - Scan level: ${result.scanLevel}`);
+                    
+                    // Add to results display
+                    if (result.jpegData) {
+                        const blob = new Blob([result.jpegData], { type: 'image/jpeg' });
+                        const url = URL.createObjectURL(blob);
+                        resultsDiv.innerHTML += `
+                            <div class="comparison-item">
+                                <h4>${filename}</h4>
+                                <p>Scan: ${result.scanLevel}</p>
+                                <img src="${url}" alt="${filename}" class="result-image">
+                                <br><a href="${url}" download="simplified_${filename}">Download</a>
+                            </div>
+                        `;
+                    }
+                    
+                } catch (error) {
+                    log(`✗ ${filename} - Error: ${error.message}`, 'fail');
+                    resultsDiv.innerHTML += `
+                        <div class="comparison-item">
+                            <h4>${filename}</h4>
+                            <p class="fail">Error: ${error.message}</p>
+                        </div>
+                    `;
+                }
+            }
+            
+            resultsDiv.innerHTML += '</div>';
+            
+            const successRate = Math.round((successCount / totalCount) * 100);
+            showStatus('samplesStatus', `✓ Batch test complete - ${successCount}/${totalCount} files processed (${successRate}%)`, 'pass');
+            log(`Batch test complete - ${successCount}/${totalCount} files processed (${successRate}%)`);
+        }
+
+        // Event listeners
+        document.getElementById('loadWasm').addEventListener('click', loadWasm);
+        
+        document.getElementById('fileInput').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (file) {
+                processFile(file);
+            }
+        });
+        
+        document.getElementById('processFile').addEventListener('click', () => {
+            const fileInput = document.getElementById('fileInput');
+            if (fileInput.files[0]) {
+                processFile(fileInput.files[0]);
+            } else {
+                showStatus('processingStatus', 'Please select a file first', 'info');
+            }
+        });
+        
+        document.getElementById('testSamples').addEventListener('click', testSampleImages);
+        
+        document.getElementById('clearLog').addEventListener('click', () => {
+            document.getElementById('log').innerHTML = '';
+        });
+
+        // Initialize
+        log('Simplified JPEG API Test Page Loaded');
+        log('Click "Load WASM Module" to begin testing');
+    </script>
+</body>
+</html>
