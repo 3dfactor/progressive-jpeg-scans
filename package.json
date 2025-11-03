@@ -4,12 +4,12 @@
   "version": "1.0.0",
   "description": "Progressive JPEG Visualization library",
   "scripts": {
-    "build-wasm": "emcc jsk_web.c -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpg\",\"_init_jpeg_stream\",\"_process_jpeg_stream\",\"_get_jpeg_data\",\"_get_jpeg_data_size\",\"_cleanup_jpeg_stream\",\"_malloc\",\"_free\"]' -s EXPORTED_RUNTIME_METHODS='[\"ccall\",\"cwrap\",\"getValue\",\"setValue\",\"HEAPU8\",\"FS\"]'",
-    "build-wasm-debug": "emcc jsk_web.c -g -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpg\",\"_init_jpeg_stream\",\"_process_jpeg_stream\",\"_get_jpeg_data\",\"_get_jpeg_data_size\",\"_cleanup_jpeg_stream\",\"_malloc\",\"_free\"]' -s EXPORTED_RUNTIME_METHODS='[\"ccall\",\"cwrap\",\"getValue\",\"setValue\",\"HEAPU8\",\"FS\"]'",
-    "build-wasm-standalone": "./build_jsk_web_standalone.sh",
-    "build-wasm-standalone-debug": "./build_jsk_web_standalone_debug.sh",
-    "build-all": "npm run build-wasm && npm run build-wasm-standalone",
-    "build-all-debug": "npm run build-wasm-debug && npm run build-wasm-standalone-debug",
+    "build-wasm": "emcc jsk_web.c -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpeg_data\",\"_malloc\",\"_free\"]' -s EXPORTED_RUNTIME_METHODS='[\"ccall\",\"cwrap\",\"getValue\",\"setValue\",\"HEAPU8\",\"FS\"]'",
+    "build-wasm-debug": "emcc jsk_web.c -g -o image_web.js -s EXPORTED_FUNCTIONS='[\"_process_jpeg_data\",\"_malloc\",\"_free\"]' -s EXPORTED_RUNTIME_METHODS='[\"ccall\",\"cwrap\",\"getValue\",\"setValue\",\"HEAPU8\",\"FS\"]'",
+    "build-wasm-simplified": "emcc jsk_web.c -o jsk_web_simplified.wasm -s WASM=1 -s SIDE_MODULE=2 -s EXPORTED_FUNCTIONS='[\"_process_jpeg_data\"]' -s EXPORTED_RUNTIME_METHODS=[] -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=16MB -s MAXIMUM_MEMORY=128MB -O2 -s INVOKE_RUN=0",
+    "build-wasm-simplified-debug": "emcc jsk_web.c -g -o jsk_web_simplified.wasm -s WASM=1 -s SIDE_MODULE=2 -s EXPORTED_FUNCTIONS='[\"_process_jpeg_data\"]' -s EXPORTED_RUNTIME_METHODS=[] -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=16MB -s MAXIMUM_MEMORY=128MB -s INVOKE_RUN=0",
+    "build-all": "npm run build-wasm && npm run build-wasm-simplified",
+    "build-all-debug": "npm run build-wasm-debug && npm run build-wasm-simplified-debug",
     "serve": "bun serve.js"
   },
   "devDependencies": {
